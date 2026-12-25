@@ -1,5 +1,5 @@
 ---
-name: "Physical Security"
+name: physical-security
 description: "Home office security controls, equipment protection, and environmental security for remote operations"
 license: "Apache-2.0"
 version: "1.0"
@@ -25,7 +25,7 @@ related_policies:
 
 ## 🎯 Purpose
 
-This skill enforces physical security controls for home office environments, equipment protection, and environmental security. Based on Hack23 AB's [Physical Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Physical_Security_Policy.md), it demonstrates how enterprise-grade physical security is achievable for remote-first operations.
+This skill enforces physical security controls for home office environments, equipment protection, and environmental security. Based on Hack23 AB's [Physical Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Physical_Security_Policy.md), it demonstrates how enterprise-grade physical security is achievable for remote-first operations.
 
 **Key Principle:** *Physical security isn't just locks and guards—it's layered protection for remote work environments where traditional perimeter security doesn't exist.*
 
@@ -35,11 +35,11 @@ This skill covers:
 - **🏠 Home Office Security:** Workspace protection, access control, secure storage
 - **💻 Equipment Protection:** Laptops, monitors, mobile devices, storage media
 - **👥 Visitor Management:** Guest access controls for home office environment
-- **🌡️ Environmental Security:** Fire, water, temperature, humidity protection
+- **🌡 Environmental Security:** Fire, water, temperature, humidity protection
 - **🧹 Clean Desk/Screen Policy:** Information exposure prevention
 - **🔒 Physical Access Controls:** Device locks, secure storage, theft prevention
 
-## ⚙️ Security Rules
+## ⚙ Security Rules
 
 ### MUST Requirements
 
@@ -79,7 +79,7 @@ Physical security controls you **MUST** implement:
        - disposal: secure_wipe_or_physical_destruction
    ```
 
-3. **🌡️ Environmental Controls**
+3. **🌡 Environmental Controls**
    ```yaml
    environmental_protection:
      fire_safety:
@@ -366,11 +366,11 @@ remote_work_policy:
 ### ISMS Policy Integration
 
 This skill implements controls from:
-- **[Physical Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Physical_Security_Policy.md)** - Home office security framework
-- **[Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md)** - Equipment inventory and classification
-- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)** - Overall security framework
-- **[Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)** - Data sensitivity levels
-- **[Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Plan.md)** - Device loss/theft procedures
+- **[Physical Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Physical_Security_Policy.md)** - Home office security framework
+- **[Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md)** - Equipment inventory and classification
+- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)** - Overall security framework
+- **[Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)** - Data sensitivity levels
+- **[Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md)** - Device loss/theft procedures
 
 ### Related Security Skills
 
@@ -438,7 +438,7 @@ This skill implements controls from:
 | **💻 Laptop** | Cable lock + locked office | LUKS full disk | BIOS password + screen lock | Daily to AWS S3 |
 | **📱 Mobile** | Physical case + MDM | Device encryption | Biometric + PIN | iCloud/Google backup |
 | **💾 USB Drive** | Locked cabinet | BitLocker/LUKS | Password protected | Not primary storage |
-| **🖥️ Desktop** | Locked office + bolted desk | LUKS full disk | BIOS password + screen lock | Daily to AWS S3 |
+| **🖥 Desktop** | Locked office + bolted desk | LUKS full disk | BIOS password + screen lock | Daily to AWS S3 |
 | **⌚ Smart Watch** | Physical security + MDM | Device encryption | PIN/Biometric | Synced to phone |
 
 ### Environmental Monitoring
@@ -487,11 +487,11 @@ home_office_monitoring:
 
 **Device Loss/Theft:**
 1. Immediately report to CEO (self-reporting for single-person company)
-2. Remote wipe device if MDM capable (see [Mobile Device Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Mobile_Device_Management_Policy.md))
+2. Remote wipe device if MDM capable (see [Mobile Device Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Mobile_Device_Management_Policy.md))
 3. Change all passwords accessed from device
 4. Report to police if theft suspected
 5. Review access logs for unauthorized activity
-6. Update [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md)
+6. Update [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md)
 
 **Fire/Water Damage:**
 1. Ensure personal safety first
@@ -499,7 +499,7 @@ home_office_monitoring:
 3. Document damage with photos
 4. Recover equipment if safe to do so
 5. Assess data recovery options
-6. Restore from backups per [Backup Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Backup_Recovery_Policy.md)
+6. Restore from backups per [Backup Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Backup_Recovery_Policy.md)
 7. File insurance claim if applicable
 
 ## 🔍 Validation & Testing
@@ -531,7 +531,7 @@ read -p "Is automatic screen lock enabled (<5 min)? (yes/no): " screen_lock
 
 # Environmental Controls
 echo ""
-echo "🌡️ Environmental Controls Checklist:"
+echo "🌡 Environmental Controls Checklist:"
 read -p "Are smoke detectors installed and tested? (yes/no): " smoke_detectors
 read -p "Is fire extinguisher accessible and inspected? (yes/no): " fire_extinguisher
 read -p "Is equipment elevated off floor? (yes/no): " elevated_equipment
@@ -573,9 +573,9 @@ echo ""
 if [ $compliance_percentage -ge 90 ]; then
     echo "✅ EXCELLENT - Physical security controls are comprehensive"
 elif [ $compliance_percentage -ge 70 ]; then
-    echo "⚠️  GOOD - Minor improvements needed"
+    echo "⚠  GOOD - Minor improvements needed"
 elif [ $compliance_percentage -ge 50 ]; then
-    echo "⚠️  FAIR - Significant gaps exist, immediate action required"
+    echo "⚠  FAIR - Significant gaps exist, immediate action required"
 else
     echo "❌ POOR - Critical physical security deficiencies"
 fi
@@ -645,8 +645,8 @@ echo "🔄 Schedule remediation for any 'no' responses"
 
 ### Resources
 
-- **Physical Security Policy:** [View on GitHub](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Physical_Security_Policy.md)
-- **Asset Register:** [View on GitHub](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md)
+- **Physical Security Policy:** [View on GitHub](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Physical_Security_Policy.md)
+- **Asset Register:** [View on GitHub](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md)
 - **ISO 27001:2022 A.7:** Physical and environmental security controls
 - **NIST SP 800-171:** Protecting Controlled Unclassified Information in Nonfederal Systems
 
@@ -659,12 +659,12 @@ echo "🔄 Schedule remediation for any 'no' responses"
 - **Last Updated:** 2026-02-10
 - **Review Cycle:** Annual
 - **Owner:** Hack23 AB Security Team
-- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey?style=flat-square)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
+- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey?style=flat-square)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
 
 **Framework Compliance:**
-- [![ISO 27001:2022](https://img.shields.io/badge/ISO_27001-2022_Aligned-blue?style=flat-square&logo=iso&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
-- [![NIST CSF 2.0](https://img.shields.io/badge/NIST_CSF-2.0_Aligned-green?style=flat-square&logo=nist&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
-- [![CIS Controls v8.1](https://img.shields.io/badge/CIS_Controls-v8.1_Aligned-orange?style=flat-square&logo=cisecurity&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
+- [![ISO 27001:2022](https://img.shields.io/badge/ISO_27001-2022_Aligned-blue?style=flat-square&logo=iso&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
+- [![NIST CSF 2.0](https://img.shields.io/badge/NIST_CSF-2.0_Aligned-green?style=flat-square&logo=nist&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
+- [![CIS Controls v8.1](https://img.shields.io/badge/CIS_Controls-v8.1_Aligned-orange?style=flat-square&logo=cisecurity&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
 
 **License:** Apache-2.0  
 **Repository:** https://github.com/Hack23/homepage

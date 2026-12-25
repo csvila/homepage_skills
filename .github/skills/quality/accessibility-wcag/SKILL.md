@@ -120,18 +120,38 @@ WCAG is organized around four principles (POUR):
 - Ensure logical tab order
 - Provide keyboard shortcuts for complex interfaces
 
+**MUST NOT:**
+- Use inline event handler attributes (`onclick`, `onkeypress`, any `on*`)
+  or `javascript:` URLs — they require CSP `'unsafe-inline'`. Attach
+  handlers with `addEventListener` in an external `.js` file.
+
 **Examples:**
 ```html
-<!-- GOOD: Button is keyboard accessible -->
-<button onclick="submitForm()">Submit</button>
+<!-- GOOD: Native button is keyboard accessible; handler attached in JS -->
+<button type="button" id="submit-btn">Submit</button>
 
-<!-- BAD: Div onClick is not keyboard accessible -->
+<!-- BAD: Div is not keyboard accessible (and inline handler breaks CSP) -->
 <div onclick="submitForm()">Submit</div>
 
-<!-- BETTER: If you must use div, add role and tabindex -->
-<div role="button" tabindex="0" onclick="submitForm()" onkeypress="handleKeyPress(event)">
+<!-- ACCEPTABLE: If you must use div, add role and tabindex; handlers in JS -->
+<div role="button" tabindex="0" id="submit-div">
   Submit
 </div>
+<script src="/js/submit.js" defer></script>
+```
+
+```javascript
+// /js/submit.js — external file, compatible with a strict CSP (script-src 'self')
+document.getElementById('submit-btn').addEventListener('click', submitForm);
+
+const submitDiv = document.getElementById('submit-div');
+submitDiv.addEventListener('click', submitForm);
+submitDiv.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    submitForm();
+  }
+});
 ```
 
 ```css
@@ -395,7 +415,7 @@ background: #FFFFFF;
 
 ## Related ISMS Policies
 
-- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)** - Accessibility as part of service delivery
+- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)** - Accessibility as part of service delivery
 
 ## Related Documentation
 

@@ -1,7 +1,8 @@
 ---
+name: backup-recovery
+description: Business impact-driven backup and recovery with AWS Backup, DynamoDB PITR, protected KMS keys, immutable evidence, and measured RTO/RPO restore testing
 license: Apache-2.0
 skill_category: operations
-skill_name: backup-recovery
 difficulty: intermediate
 tags: [backup, recovery, data-protection, rto, rpo, aws-backup, resilience]
 related_policies:
@@ -21,9 +22,9 @@ compliance_frameworks:
 
 ## Purpose
 
-This skill defines **systematic backup and recovery procedures** aligned with business impact analysis, ensuring data protection matches business value and continuity objectives. Backup strategies are driven by Recovery Time Objectives (RTO) and Recovery Point Objectives (RPO) based on [Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md) requirements.
+This skill defines **systematic backup and recovery procedures** aligned with business impact analysis, ensuring data protection matches business value and continuity objectives. Backup strategies are driven by Recovery Time Objectives (RTO) and Recovery Point Objectives (RPO) based on [Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md) requirements.
 
-Based on the [Backup & Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Backup_Recovery_Policy.md) from Hack23 AB's ISMS framework, this skill demonstrates how **business impact-driven backup strategy directly enables both operational resilience and competitive advantage**—providing auditable proof of recovery capabilities.
+Based on the [Backup & Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Backup_Recovery_Policy.md) from Hack23 AB's ISMS framework, this skill demonstrates how **business impact-driven backup strategy directly enables both operational resilience and competitive advantage**—providing auditable proof of recovery capabilities.
 
 ## Rules (Backup & Recovery MUST/MUST NOT)
 
@@ -39,7 +40,7 @@ Based on the [Backup & Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/bl
 #### Immutable Backup Storage
 - **MUST use immutable storage** for backup protection:
   - 🔒 AWS S3 Object Lock with compliance mode
-  - 🛡️ AWS Backup Vault Lock for regulatory compliance
+  - 🛡 AWS Backup Vault Lock for regulatory compliance
   - 📦 Cross-region replication for disaster recovery
   - ⏰ Retention periods based on regulatory requirements
 
@@ -57,7 +58,7 @@ Based on the [Backup & Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/bl
   - ⏰ Medium priority: 1-hour alert window
   - 📊 Backup success rate tracking (target: 99.9%)
 
-### ⚠️ MUST NOT: Prohibited Backup Practices
+### ⚠ MUST NOT: Prohibited Backup Practices
 
 #### Untested Backups
 - **MUST NOT rely on untested backup procedures**:
@@ -89,6 +90,14 @@ Based on the [Backup & Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/bl
 AWSTemplateFormatVersion: '2010-09-09'
 Description: 'Critical System Backup Plan - DynamoDB Global Table'
 
+Parameters:
+  BreakGlassRoleArn:
+    Type: String
+    Description: 'Break-glass role (assumed with MFA) - the only principal allowed to disable/delete the backup key'
+  KeyPolicyAdminRoleArn:
+    Type: String
+    Description: 'CloudFormation execution role that may update the key policy (stack updates)'
+
 Resources:
   # Immutable backup vault with cross-region replication
   CriticalBackupVault:
@@ -107,11 +116,17 @@ Resources:
           - COPY_JOB_FAILED
         SNSTopicArn: !Ref BackupAlarmTopic
 
-  # KMS key for backup encryption
+  # KMS key for backup encryption.
+  # Losing this key makes every recovery point unreadable, so destructive key
+  # actions are explicitly denied to everyone except the break-glass role
+  # (with MFA). An explicit Deny overrides any IAM Allow, including admins'.
   BackupKMSKey:
     Type: AWS::KMS::Key
+    DeletionPolicy: Retain        # stack deletion must never schedule key deletion
+    UpdateReplacePolicy: Retain
     Properties:
       Description: 'Encryption key for critical system backups'
+      EnableKeyRotation: true
       KeyPolicy:
         Version: '2012-10-17'
         Statement:
@@ -121,6 +136,42 @@ Resources:
               AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
             Action: 'kms:*'
             Resource: '*'
+          - Sid: DenyKeyDestructionExceptBreakGlass
+            Effect: Deny
+            Principal:
+              AWS: '*'
+            Action:
+              - 'kms:ScheduleKeyDeletion'
+              - 'kms:DisableKey'
+            Resource: '*'
+            Condition:
+              ArnNotEquals:
+                'aws:PrincipalArn': !Ref BreakGlassRoleArn
+          - Sid: DenyKeyPolicyChangeExceptBreakGlassAndDeployRole
+            Effect: Deny
+            Principal:
+              AWS: '*'
+            Action: 'kms:PutKeyPolicy'
+            Resource: '*'
+            Condition:
+              ArnNotEquals:
+                'aws:PrincipalArn':
+                  - !Ref BreakGlassRoleArn
+                  - !Ref KeyPolicyAdminRoleArn  # keeps the KMS lockout safety check satisfied
+          - Sid: RequireMfaForKeyAdministration
+            Effect: Deny
+            Principal:
+              AWS: '*'
+            Action:
+              - 'kms:ScheduleKeyDeletion'
+              - 'kms:DisableKey'
+              - 'kms:PutKeyPolicy'
+            Resource: '*'
+            Condition:
+              BoolIfExists:
+                'aws:MultiFactorAuthPresent': 'false'
+              ArnNotEquals:
+                'aws:PrincipalArn': !Ref KeyPolicyAdminRoleArn
           - Sid: Allow AWS Backup to use the key
             Effect: Allow
             Principal:
@@ -141,18 +192,23 @@ Resources:
       BackupPlan:
         BackupPlanName: 'DynamoDB-Critical-15min-RPO'
         BackupPlanRule:
-          - RuleName: 'Continuous-Backup-Rule'
+          # AWS Backup scheduled backups run at most once per hour. Sub-hour RPO
+          # for DynamoDB comes from native Point-in-Time Recovery (PITR, enabled on
+          # the table), which this hourly copy complements with vault-isolated,
+          # cross-region recovery points.
+          - RuleName: 'Hourly-Backup-Rule'
             TargetBackupVault: !Ref CriticalBackupVault
-            ScheduleExpression: 'cron(0/15 * * * ? *)'  # Every 15 minutes
+            ScheduleExpression: 'cron(0 * * * ? *)'  # Every hour (AWS Backup minimum)
             StartWindowMinutes: 60
             CompletionWindowMinutes: 120
             Lifecycle:
+              # No cold storage here: AWS Backup requires >= 90 days between
+              # MoveToColdStorageAfterDays and DeleteAfterDays.
               DeleteAfterDays: 35  # Short-term retention
-              MoveToColdStorageAfterDays: 7  # Cost optimization
             RecoveryPointTags:
               BusinessImpact: 'Critical'
               RTO: '1-hour'
-              RPO: '15-minutes'
+              RPO: '1-hour-backup-plus-PITR'
               ComplianceRequired: 'true'
             CopyActions:
               - DestinationBackupVaultArn: !Sub 'arn:aws:backup:eu-central-1:${AWS::AccountId}:backup-vault:CriticalSystemBackupVault-DR'
@@ -212,6 +268,43 @@ Resources:
         - Endpoint: !GetAtt BackupAlertLambda.Arn
           Protocol: 'lambda'
 
+  # Only AWS Backup (from this account) may publish to the alert topic: the
+  # message fields end up in Slack, so arbitrary publishers must be refused.
+  BackupAlarmTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref BackupAlarmTopic
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowAwsBackupPublish
+            Effect: Allow
+            Principal:
+              Service: backup.amazonaws.com
+            Action: 'sns:Publish'
+            Resource: !Ref BackupAlarmTopic
+            Condition:
+              StringEquals:
+                'aws:SourceAccount': !Ref AWS::AccountId
+          - Sid: DenyPublishFromAnyoneElse
+            Effect: Deny
+            Principal:
+              AWS: '*'
+            Action: 'sns:Publish'
+            Resource: !Ref BackupAlarmTopic
+            Condition:
+              StringNotEquals:
+                'aws:PrincipalServiceName': 'backup.amazonaws.com'
+
+  BackupAlertLambdaInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref BackupAlertLambda
+      Action: 'lambda:InvokeFunction'
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref BackupAlarmTopic
+
   # Lambda for automated backup failure response
   BackupAlertLambda:
     Type: AWS::Lambda::Function
@@ -222,25 +315,51 @@ Resources:
       Role: !GetAtt BackupAlertLambdaRole.Arn
       Environment:
         Variables:
-          SLACK_WEBHOOK_URL: !Sub '{{resolve:secretsmanager:SlackWebhook:SecretString:url}}'
+          # Only the secret's NAME goes into the environment. Never use
+          # {{resolve:secretsmanager:...}} here: it writes the webhook URL in
+          # clear text into the Lambda configuration (visible to anyone with
+          # lambda:GetFunctionConfiguration and in CloudFormation/console).
+          SLACK_WEBHOOK_SECRET_ID: 'SlackWebhook'
       Code:
         ZipFile: |
           import json
           import urllib3
           import os
+          import boto3
           
           http = urllib3.PoolManager()
+          secrets = boto3.client('secretsmanager')
+          _webhook_url = None  # cached per execution environment
+          
+          def get_webhook_url():
+              """Read the Slack webhook from Secrets Manager at runtime (cached)."""
+              global _webhook_url
+              if _webhook_url is None:
+                  secret = secrets.get_secret_value(SecretId=os.environ['SLACK_WEBHOOK_SECRET_ID'])
+                  url = json.loads(secret['SecretString'])['url']
+                  if not url.startswith('https://hooks.slack.com/'):
+                      raise ValueError('Unexpected webhook host')
+                  _webhook_url = url
+              return _webhook_url
+          
+          def slack_escape(value, max_len=500):
+              """Neutralise Slack mrkdwn control sequences in untrusted text.
+              Escaping & < > blocks <!channel>/<!here> pings and <url|label>
+              links; backticks are replaced so a value cannot close its code span."""
+              text = str(value)[:max_len]
+              text = text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+              return text.replace('`', "'")
           
           def lambda_handler(event, context):
               """Automated response to backup failures"""
               message = json.loads(event['Records'][0]['Sns']['Message'])
               
-              # Extract backup failure details
+              # Extract backup failure details (treat every field as untrusted)
               failure_details = {
-                  'resource': message.get('resourceArn', 'Unknown'),
-                  'vault': message.get('vaultName', 'Unknown'),
-                  'error': message.get('statusMessage', 'No details'),
-                  'timestamp': message.get('completionDate', 'Unknown')
+                  'resource': slack_escape(message.get('resourceArn', 'Unknown')),
+                  'vault': slack_escape(message.get('vaultName', 'Unknown')),
+                  'error': slack_escape(message.get('statusMessage', 'No details')),
+                  'timestamp': slack_escape(message.get('completionDate', 'Unknown'))
               }
               
               # Send alert to Slack
@@ -266,9 +385,10 @@ Resources:
               
               http.request(
                   'POST',
-                  os.environ['SLACK_WEBHOOK_URL'],
+                  get_webhook_url(),
                   body=json.dumps(slack_message),
-                  headers={'Content-Type': 'application/json'}
+                  headers={'Content-Type': 'application/json'},
+                  timeout=5.0
               )
               
               return {'statusCode': 200, 'body': 'Alert sent'}
@@ -322,7 +442,15 @@ import time
 class DynamoDBRecoveryTest:
     """Automated DynamoDB PITR recovery testing"""
     
+    TEST_TABLE_SUFFIX = '-pitr-test'
+
     def __init__(self, table_name: str, test_table_name: str):
+        # The test table is deleted at the end of the test, so make sure it can
+        # never be the production table (or any table not created by this test).
+        if test_table_name == table_name or not test_table_name.endswith(self.TEST_TABLE_SUFFIX):
+            raise ValueError(
+                f"test_table_name must differ from table_name and end with '{self.TEST_TABLE_SUFFIX}'"
+            )
         self.dynamodb = boto3.client('dynamodb')
         self.table_name = table_name
         self.test_table_name = test_table_name
@@ -442,9 +570,30 @@ class DynamoDBRecoveryTest:
     
     def _cleanup_test_table(self):
         """Delete test table after validation"""
+        # Re-check right before the destructive call (defense in depth)
+        if (self.test_table_name == self.table_name
+                or not self.test_table_name.endswith(self.TEST_TABLE_SUFFIX)):
+            raise RuntimeError(f"Refusing to delete table {self.test_table_name}")
+        # Only delete a table that is a PITR restore of the source table
+        table = self.dynamodb.describe_table(TableName=self.test_table_name)['Table']
+        restore = table.get('RestoreSummary', {})
+        if not restore.get('SourceTableArn', '').endswith(f":table/{self.table_name}"):
+            raise RuntimeError(f"{self.test_table_name} is not a restore of {self.table_name}; not deleting")
         print(f"🧹 Cleaning up test table {self.test_table_name}")
         self.dynamodb.delete_table(TableName=self.test_table_name)
         self.test_results['cleanup_completed'] = True
+    
+    def _measure_rpo_compliance(self, rpo_target_seconds: int) -> bool:
+        """Measure (not assume) RPO: PITR must be enabled and the latest
+        restorable time must lag 'now' by no more than the RPO target."""
+        desc = self.dynamodb.describe_continuous_backups(TableName=self.table_name)
+        pitr = desc['ContinuousBackupsDescription'].get('PointInTimeRecoveryDescription', {})
+        if pitr.get('PointInTimeRecoveryStatus') != 'ENABLED':
+            return False
+        latest = pitr['LatestRestorableDateTime']  # timezone-aware datetime
+        lag = (datetime.now(latest.tzinfo) - latest).total_seconds()
+        self.test_results['pitr_lag_seconds'] = round(lag, 1)
+        return lag <= rpo_target_seconds
     
     def _generate_test_report(self, recovery_time: float, integrity_pass: bool):
         """Generate recovery test report"""
@@ -456,7 +605,7 @@ class DynamoDBRecoveryTest:
             'recovery_time_seconds': recovery_time,
             'recovery_time_minutes': round(recovery_time / 60, 2),
             'rto_compliance': recovery_time <= rto_target_seconds,
-            'rpo_compliance': True,  # PITR guarantees RPO
+            'rpo_compliance': self._measure_rpo_compliance(rpo_target_seconds),
             'test_completed_at': datetime.utcnow().isoformat()
         })
         
@@ -473,14 +622,21 @@ if __name__ == '__main__':
     
     results = tester.run_pitr_recovery_test()
     
-    # Upload results to S3 for audit trail
+    # Upload results to S3 for audit trail.
+    # A storage class (GLACIER_IR) is NOT immutability: immutability comes from
+    # S3 Object Lock. The evidence bucket must be created with Object Lock
+    # enabled; COMPLIANCE mode means nobody (not even root) can delete or
+    # overwrite this version before the retention date.
     s3 = boto3.client('s3')
     s3.put_object(
-        Bucket='hack23-backup-audit-evidence',
+        Bucket='hack23-backup-audit-evidence',  # Object Lock enabled bucket
         Key=f'recovery-tests/dynamodb/{datetime.utcnow().strftime("%Y-%m-%d")}.json',
         Body=json.dumps(results, indent=2),
         ContentType='application/json',
-        StorageClass='GLACIER_IR'  # Immutable compliance storage
+        StorageClass='GLACIER_IR',  # cost optimisation only
+        ObjectLockMode='COMPLIANCE',
+        ObjectLockRetainUntilDate=datetime.utcnow() + timedelta(days=7 * 365),  # match your retention policy
+        ChecksumAlgorithm='SHA256'  # Object Lock uploads require an integrity checksum
     )
     
     print(f"✅ Test results uploaded to audit storage")
@@ -561,8 +717,14 @@ Resources:
                 EventThreshold:
                   Minutes: 15
               StorageClass: 'GLACIER'
+            # Do NOT replicate deletions to the DR copy: a compromised account
+            # or ransomware deleting objects in the primary must not propagate.
+            # The DR bucket (hack23-documents-backup-dr-*, eu-central-1 stack)
+            # MUST also have VersioningConfiguration Enabled and
+            # ObjectLockEnabled: true with a COMPLIANCE DefaultRetention, and
+            # live in a separate account/with a restrictive bucket policy.
             DeleteMarkerReplication:
-              Status: 'Enabled'
+              Status: 'Disabled'
       
       # Public access block
       PublicAccessBlockConfiguration:
@@ -590,17 +752,17 @@ Resources:
 ## Related ISMS Policies
 
 ### Core Backup Framework
-- [💾 Backup & Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Backup_Recovery_Policy.md) — Complete backup strategy and RTO/RPO requirements
-- [🏷️ Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md) — Business impact definitions and backup prioritization
+- [💾 Backup & Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Backup_Recovery_Policy.md) — Complete backup strategy and RTO/RPO requirements
+- [🏷 Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md) — Business impact definitions and backup prioritization
 
 ### Business Continuity Integration
-- [🔄 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md) — Business resilience and recovery coordination
-- [🆘 Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Disaster_Recovery_Plan.md) — Technical recovery procedures and AWS integration
+- [🔄 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md) — Business resilience and recovery coordination
+- [🆘 Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Disaster_Recovery_Plan.md) — Technical recovery procedures and AWS integration
 
 ### Security and Compliance
-- [🔒 Cryptography Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Cryptography_Policy.md) — Backup encryption requirements and key management
-- [🏷️ Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Classification_Policy.md) — Data sensitivity and protection requirements
-- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md) — Overall security governance
+- [🔒 Cryptography Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Cryptography_Policy.md) — Backup encryption requirements and key management
+- [🏷 Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Data_Classification_Policy.md) — Data sensitivity and protection requirements
+- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md) — Overall security governance
 
 ## Compliance Mapping
 

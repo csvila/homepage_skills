@@ -86,8 +86,13 @@ out: [link]"
 Tone: Helpful, empathetic, solution-oriented
 Example: "I understand the authentication issue is blocking your 
 deployment. Let's troubleshoot this together. Can you share the 
-error log from section 4.2?"
+error log from section 4.2? Before sending, please remove any 
+tokens, passwords, API keys and personal data, and share it via 
+our support portal rather than a public issue."
 ```
+
+- MUST ask customers to redact secrets (tokens, passwords, keys) and personal data before sharing logs, screenshots or configs
+- MUST NOT request credentials, and MUST direct sensitive material to a private support channel (never public issues)
 
 ### Writing Style Guidelines
 
@@ -192,6 +197,7 @@ Supporting:
 - MUST use correct technical terms
 - MUST specify versions (ISO 27001:2022, not just ISO 27001)
 - MUST distinguish between standards (ISO 27001 certification vs. NIST CSF adoption)
+- MUST NOT use checkmarks, badges or seals next to standards/regulations unless backed by a current, verifiable certification (name the certification body and scope); for services, write "Services: ISO 27001 · GDPR · NIS2"
 - MUST cite sources for data and claims
 
 ### Brand Language Patterns
@@ -239,7 +245,7 @@ and a completely public ISMS.
 
 ---
 
-✅ ISO 27001 | ✅ GDPR | ✅ NIS2 | ✅ DevSecOps
+Services: ISO 27001 implementation · GDPR · NIS2 · DevSecOps
 ```
 
 **Service Description:**
@@ -269,13 +275,17 @@ Growing tech companies, SaaS providers, regulated industries
 ```markdown
 ❌ Authentication Failed
 
-We couldn't verify your credentials. This could be because:
-- Your session has expired (sign in again)
-- Your password was recently changed
-- Your account has been locked (contact support)
+The email or password you entered is incorrect, or your session has
+expired. Please try again.
 
 Need help? Check our troubleshooting guide or contact support.
 ```
+
+**Security rule for authentication messages:** use ONE generic message for
+every login failure. MUST NOT reveal whether the account exists, whether the
+password was changed, or whether the account is locked (prevents account
+enumeration). Lockout and password-change notices are sent only by email to
+the account owner.
 
 ### Inclusive & Accessible Language
 

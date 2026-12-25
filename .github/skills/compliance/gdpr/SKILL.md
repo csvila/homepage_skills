@@ -35,7 +35,7 @@ Ensures compliance with EU General Data Protection Regulation (GDPR) for systems
 ### Data Subject Rights
 
 **MUST SUPPORT:**
-- Right to access (provide copy within 30 days)
+- Right to access (respond within 1 month of receipt, extendable by 2 further months for complex or numerous requests — Art. 12(3))
 - Right to rectification (correct inaccurate data)
 - Right to erasure ("right to be forgotten")
 - Right to restrict processing
@@ -47,25 +47,28 @@ Ensures compliance with EU General Data Protection Regulation (GDPR) for systems
 **MUST:**
 - Detect breach within reasonable time
 - Assess risk to data subjects
-- Notify supervisory authority within 72 hours (if high risk)
-- Notify affected individuals without undue delay
-- Document all breaches
+- Notify supervisory authority without undue delay and within 72 hours of becoming aware, UNLESS the breach is unlikely to result in a risk to individuals (Art. 33)
+- Notify affected individuals without undue delay when the breach is likely to result in a HIGH risk to their rights and freedoms (Art. 34)
+- Document all breaches, including those not notified, with the reasoning (Art. 33(5))
 
 ### Hack23 Homepage Context
 
-**No Personal Data Processing:**
+**Minimal Personal Data Processing:**
 - Static website, no user accounts
 - No cookies, no tracking
-- No forms, no personal data collection
-- Privacy by design: collect nothing
+- No forms; the only personal data are technical server/CDN access logs
+  (IP address, user-agent, timestamp, requested URL)
+- Privacy by design: collect only what is needed for security and operations
 
 **Privacy Policy MUST State:**
-- No personal data collected
-- No cookies used
-- Server logs may contain IP addresses (retained 90 days)
-- Contact information for data protection inquiries
+- Minimal technical data is processed: IP address and user-agent in server/CDN access logs (IP addresses are personal data)
+- Purpose and legal basis: security and operation of the site — legitimate interest (Art. 6(1)(f))
+- Retention: access logs deleted after 90 days
+- No cookies used and no tracking/profiling
+- Data subject rights and contact information for data protection inquiries
+- MUST NOT claim "no personal data collected" while access logs with IP addresses exist
 
 ## Related Policies
 
-- [Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Privacy_Policy.md)
-- [Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Classification_Policy.md)
+- [Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Privacy_Policy.md)
+- [Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Data_Classification_Policy.md)

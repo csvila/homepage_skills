@@ -1,5 +1,5 @@
 ---
-name: "Network Security"
+name: network-security
 description: "Cloud-native network protection, zero-trust architecture, and AWS VPC security"
 license: "Apache-2.0"
 version: "1.0"
@@ -14,19 +14,19 @@ related_policies: ["Network_Security_Policy.md"]
 
 ## 🎯 Purpose
 
-Enforce cloud-native network security with zero-trust architecture, based on [Network Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Network_Security_Policy.md).
+Enforce cloud-native network security with zero-trust architecture, based on [Network Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Network_Security_Policy.md).
 
 **Key Principle:** *"The perimeter is dead. Long live zero-trust."*
 
 ## 📚 Scope
 
-- ☁️ Cloud-Native Protection (AWS-native services)
+- ☁ Cloud-Native Protection (AWS-native services)
 - 🔐 Zero-Trust Architecture (never trust, always verify)
-- 🛡️ Network Segmentation (VPC isolation, security groups)
+- 🛡 Network Segmentation (VPC isolation, security groups)
 - 🔑 VPN Requirements (secure remote access)
 - 🔥 Firewall Rules (AWS WAF, security groups, NACLs)
 
-## ⚙️ Security Rules
+## ⚙ Security Rules
 
 ### MUST Requirements
 
@@ -73,8 +73,8 @@ vpc_deployment:
       inbound: [443_from_0.0.0.0/0, 80_redirect]
       outbound: [8080_to_app_sg]
     app_sg:
-      inbound: [8080_from_alb_sg, 22_from_bastion]
-      outbound: [5432_to_db_sg, 443_external_apis]
+      inbound: [8080_from_alb_sg]  # no SSH: admin access via SSM Session Manager (IAM + MFA, logged)
+      outbound: [5432_to_db_sg, 443_to_vpc_endpoints, 443_via_egress_proxy_domain_allowlist]
     db_sg:
       inbound: [5432_from_app_sg_only]
       outbound: deny_all
@@ -87,7 +87,7 @@ vpc_deployment:
 
 ## 🔗 Integration
 
-**Policies:** [Network Security](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Network_Security_Policy.md), [Information Security](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)
+**Policies:** [Network Security](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Network_Security_Policy.md), [Information Security](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)
 
 **Frameworks:** ISO 27001 A.8.20-23, NIST CSF PR.AC-05, CIS Control 12
 
@@ -95,4 +95,4 @@ vpc_deployment:
 
 - **Version:** 1.0 | **Updated:** 2026-02-10
 - **License:** Apache-2.0
-- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
+- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)

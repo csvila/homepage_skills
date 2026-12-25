@@ -1,7 +1,8 @@
 ---
+name: stakeholder-registry
+description: External stakeholder and regulatory relationship management, including DPO-reviewed breach notification drafts and data-minimized stakeholder reporting
 license: Apache-2.0
 skill_category: governance
-skill_name: stakeholder-registry
 difficulty: intermediate
 tags: [stakeholder-registry, regulatory-relationships, stakeholder-engagement, external-stakeholders, compliance-reporting]
 related_policies:
@@ -23,7 +24,7 @@ compliance_frameworks:
 
 This skill defines **systematic external stakeholder management** for identifying, classifying, and maintaining relationships with regulatory bodies, customers, partners, and other external parties who have interest or influence in information security practices. Stakeholder management ensures transparent communication, regulatory compliance, and coordinated incident response with external entities.
 
-Based on the [External Stakeholder Registry](https://github.com/Hack23/ISMS-PUBLIC/blob/main/External_Stakeholder_Registry.md) from Hack23 AB's ISMS framework, this skill demonstrates how **structured stakeholder engagement directly enables regulatory compliance and transparent security governance**—serving as competitive advantage for cybersecurity consulting methodologies.
+Based on the [External Stakeholder Registry](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/External_Stakeholder_Registry.md) from Hack23 AB's ISMS framework, this skill demonstrates how **structured stakeholder engagement directly enables regulatory compliance and transparent security governance**—serving as competitive advantage for cybersecurity consulting methodologies.
 
 ## Rules (Stakeholder Registry MUST/MUST NOT)
 
@@ -31,12 +32,12 @@ Based on the [External Stakeholder Registry](https://github.com/Hack23/ISMS-PUBL
 
 #### Stakeholder Identification
 - **MUST maintain comprehensive registry** of:
-  - 🏛️ **Regulatory Bodies**: Data protection authorities (DPA), sector regulators, auditors
+  - 🏛 **Regulatory Bodies**: Data protection authorities (DPA), sector regulators, auditors
   - 💼 **Customers**: Enterprise clients, key accounts, contractual security contacts
   - 🤝 **Business Partners**: Technology partners, resellers, joint venture parties
   - 📰 **Media**: Technology journalists, industry analysts, PR contacts
   - 🎓 **Industry Bodies**: Standards organizations (ISO, NIST), certification bodies
-  - ⚖️ **Legal**: External legal counsel, compliance advisors
+  - ⚖ **Legal**: External legal counsel, compliance advisors
   - 🚨 **Emergency Contacts**: CERT-SE, law enforcement, cyber insurance
 
 #### Stakeholder Classification
@@ -73,7 +74,7 @@ Based on the [External Stakeholder Registry](https://github.com/Hack23/ISMS-PUBL
   - 📄 Documentation generated (reports, letters, agreements)
   - 🔄 Follow-up actions and deadlines
 
-### ⚠️ MUST NOT: Prohibited Stakeholder Registry Practices
+### ⚠ MUST NOT: Prohibited Stakeholder Registry Practices
 
 #### Incomplete Stakeholder Records
 - **MUST NOT maintain registry without**:
@@ -109,7 +110,7 @@ Based on the [External Stakeholder Registry](https://github.com/Hack23/ISMS-PUBL
 ### Basic Information
 **Stakeholder ID**: STK-REG-0001
 **Organization Name**: Integritetsskyddsmyndigheten (IMY)
-**Organization Type**: 🏛️ Regulatory Body - Data Protection Authority
+**Organization Type**: 🏛 Regulatory Body - Data Protection Authority
 **Country**: Sweden
 **Regulatory Scope**: GDPR enforcement, national data protection law
 
@@ -171,9 +172,9 @@ Sweden
 **Owner**: Data Protection Officer (DPO)
 
 ### Related Documentation
-- [GDPR Breach Notification Procedure](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Plan.md)
-- [Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Privacy_Policy.md)
-- [External Stakeholder Registry Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/External_Stakeholder_Registry.md)
+- [GDPR Breach Notification Procedure](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md)
+- [Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Privacy_Policy.md)
+- [External Stakeholder Registry Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/External_Stakeholder_Registry.md)
 - Breach Notification Template: `templates/imy-breach-notification-sv.md`
 - DPO Contact: dpo@hack23.com
 
@@ -336,15 +337,23 @@ stakeholder_entry_example = {
 
 ### Example 2: Automated GDPR Breach Notification (Lambda + SNS)
 
-**Scenario**: Automated 72-hour breach notification workflow to IMY
+**Scenario**: 72-hour breach notification workflow to IMY: automation *prepares* the notification and tracks the deadline; a human (DPO) reviews, approves and submits it.
 
-**Lambda Function for Breach Notification**:
+> ⚠ **Human-in-the-loop is mandatory.** A regulatory notification is an external, legally binding and irreversible communication. Automation MUST NOT submit it on its own, and MUST NOT record it as sent without a real confirmation (reference number) from IMY. Status messages MUST be computed from the actual submission time vs. the deadline, never hard-coded.
+
+**Lambda Function for Breach Notification (draft + DPO review)**:
 ```python
 # lambda_gdpr_breach_notification.py
 import boto3
 import json
+import os
+import re
 from datetime import datetime, timedelta
 from typing import Dict, List
+
+# incident_id comes from the triggering event and is used in S3 keys,
+# DynamoDB keys and messages: validate its format before any use
+INCIDENT_ID_PATTERN = re.compile(r'^INC-\d{4}-\d{4}$')
 
 def lambda_handler(event, context):
     """
@@ -352,7 +361,9 @@ def lambda_handler(event, context):
     Triggered when data breach incident is classified as GDPR-reportable
     """
     
-    incident_id = event['incident_id']
+    incident_id = str(event.get('incident_id', ''))
+    if not INCIDENT_ID_PATTERN.fullmatch(incident_id):
+        raise ValueError('Invalid incident_id format (expected INC-YYYY-NNNN)')
     breach_details = event['breach_details']
     
     dynamodb = boto3.resource('dynamodb')
@@ -393,53 +404,103 @@ def lambda_handler(event, context):
         }
     )
     
-    # Send notification to IMY (via online portal automation)
-    imy_response = submit_to_imy_portal(
-        notification=notification,
-        incident_id=incident_id
-    )
-    
-    # Update incident register
+    # Do NOT submit automatically. Mark as pending DPO review and alert the DPO.
     incident_table.update_item(
         Key={'incident_id': incident_id},
-        UpdateExpression='SET imy_notification_sent = :sent, imy_notification_time = :time, imy_reference = :ref',
+        UpdateExpression='SET imy_notification_status = :st, imy_draft_key = :key, imy_deadline = :dl',
         ExpressionAttributeValues={
-            ':sent': True,
-            ':time': datetime.utcnow().isoformat(),
-            ':ref': imy_response['reference_number']
+            ':st': 'pending-dpo-review',
+            ':key': notification_key,
+            ':dl': notification_deadline.isoformat()
         }
     )
     
-    # Update stakeholder engagement history
+    request_dpo_review(
+        incident_id=incident_id,
+        draft_key=notification_key,
+        deadline=notification_deadline,
+        hours_remaining=hours_remaining
+    )
+    
+    return {
+        'statusCode': 202,
+        'notification_sent': False,
+        'status': 'pending-dpo-review',
+        'deadline': notification_deadline.isoformat(),
+        'hours_remaining': round(hours_remaining, 1)
+    }
+
+def record_imy_submission(incident_id: str, imy_reference: str,
+                          submitted_by: str, submitted_at: datetime) -> Dict:
+    """
+    Called ONLY after the DPO has reviewed the draft and submitted it in IMY's
+    e-service, with the reference number IMY returned. `submitted_by` comes
+    from the authenticated caller (e.g. Cognito identity), never from free text.
+    """
+    if not INCIDENT_ID_PATTERN.fullmatch(incident_id or ''):
+        raise ValueError('Invalid incident_id format (expected INC-YYYY-NNNN)')
+    if not imy_reference or not imy_reference.strip():
+        raise ValueError('An IMY reference number is required to mark the notification as sent')
+    
+    dynamodb = boto3.resource('dynamodb')
+    incident_table = dynamodb.Table('IncidentRegister')
+    stakeholder_table = dynamodb.Table('StakeholderRegistry')
+    
+    incident = incident_table.get_item(Key={'incident_id': incident_id})['Item']
+    deadline = datetime.fromisoformat(incident['imy_deadline'])
+    within_deadline = submitted_at <= deadline
+    
+    incident_table.update_item(
+        Key={'incident_id': incident_id},
+        UpdateExpression=('SET imy_notification_status = :st, imy_notification_time = :time, '
+                          'imy_reference = :ref, imy_submitted_by = :by, imy_within_deadline = :ok'),
+        ExpressionAttributeValues={
+            ':st': 'submitted',
+            ':time': submitted_at.isoformat(),
+            ':ref': imy_reference,
+            ':by': submitted_by,
+            ':ok': within_deadline
+        }
+    )
+    
     stakeholder_table.update_item(
         Key={'stakeholder_id': 'STK-REG-0001'},
         UpdateExpression='SET last_engagement_date = :date, engagement_history = list_append(engagement_history, :entry)',
         ExpressionAttributeValues={
-            ':date': datetime.utcnow().isoformat(),
+            ':date': submitted_at.isoformat(),
             ':entry': [{
-                'date': datetime.utcnow().isoformat(),
+                'date': submitted_at.isoformat(),
                 'type': 'breach-notification',
-                'purpose': f'GDPR breach notification (INC-{incident_id})',
-                'outcome': f'Submitted (ref: {imy_response["reference_number"]})',
-                'documents': [notification_key]
+                'purpose': f'GDPR breach notification ({incident_id})',
+                'outcome': f'Submitted by {submitted_by} (ref: {imy_reference})',
+                'documents': [incident['imy_draft_key']]
             }]
         }
     )
     
-    # Notify internal stakeholders
     notify_internal_stakeholders(
         incident_id=incident_id,
-        imy_reference=imy_response['reference_number'],
-        hours_until_deadline=hours_remaining
+        imy_reference=imy_reference,
+        submitted_at=submitted_at,
+        deadline=deadline
     )
-    
-    return {
-        'statusCode': 200,
-        'notification_sent': True,
-        'imy_reference': imy_response['reference_number'],
-        'deadline': notification_deadline.isoformat(),
-        'hours_remaining': round(hours_remaining, 1)
+    return {'statusCode': 200, 'within_deadline': within_deadline}
+
+def load_controller_contact() -> Dict:
+    """Load DPO/controller contact details from SSM Parameter Store (decrypted)"""
+    ssm = boto3.client('ssm')
+    names = {
+        'dpo_name': '/compliance/dpo/name',
+        'dpo_email': '/compliance/dpo/email',
+        'dpo_phone': '/compliance/dpo/phone',
+        'company_name': '/compliance/controller/name',
+        'org_number': '/compliance/controller/org_number',
     }
+    response = ssm.get_parameters(Names=list(names.values()), WithDecryption=True)
+    if response.get('InvalidParameters'):
+        raise RuntimeError(f"Missing SSM parameters: {response['InvalidParameters']}")
+    values = {p['Name']: p['Value'] for p in response['Parameters']}
+    return {key: values[path] for key, path in names.items()}
 
 def generate_imy_breach_notification(incident_id: str, breach_details: Dict, 
                                      deadline: datetime) -> Dict:
@@ -448,6 +509,15 @@ def generate_imy_breach_notification(incident_id: str, breach_details: Dict,
     # Load Swedish template
     with open('templates/imy-breach-notification-sv.md', 'r', encoding='utf-8') as f:
         template = f.read()
+    
+    # Controller/DPO contact details come from configuration (SSM Parameter
+    # Store, SecureString), never hard-coded in source. Example parameters:
+    #   /compliance/dpo/name  -> "<DPO_NAME>"
+    #   /compliance/dpo/email -> "<DPO_EMAIL>"
+    #   /compliance/dpo/phone -> "<DPO_PHONE>"
+    #   /compliance/controller/name       -> "<COMPANY_NAME>"
+    #   /compliance/controller/org_number -> "<ORG_NUMBER>"
+    contact = load_controller_contact()
     
     # Populate template
     notification_text = template.format(
@@ -460,11 +530,11 @@ def generate_imy_breach_notification(incident_id: str, breach_details: Dict,
         breach_cause=breach_details['root_cause'],
         consequences=breach_details['impact_assessment'],
         mitigation_actions='\n'.join(f"- {action}" for action in breach_details['actions_taken']),
-        dpo_name='James Pether Sörling',
-        dpo_email='dpo@hack23.com',
-        dpo_phone='+46 70 123 45 67',
-        company_name='Hack23 AB',
-        org_number='559116-2894'
+        dpo_name=contact['dpo_name'],
+        dpo_email=contact['dpo_email'],
+        dpo_phone=contact['dpo_phone'],
+        company_name=contact['company_name'],
+        org_number=contact['org_number']
     )
     
     # Convert to PDF
@@ -479,40 +549,49 @@ def generate_imy_breach_notification(incident_id: str, breach_details: Dict,
 
 def submit_to_imy_portal(notification: Dict, incident_id: str) -> Dict:
     """
-    Submit breach notification to IMY online portal
-    (Placeholder - actual implementation would use IMY API/portal automation)
+    ⚠ NOT IMPLEMENTED — DO NOT USE IN PRODUCTION.
+    Submission to IMY is performed by the DPO in IMY's e-service after review.
+    Never simulate a successful submission: a fake reference number would make
+    the incident register claim a notification that never happened.
     """
-    
-    # In production, this would integrate with IMY's online portal
-    # For now, simulate successful submission
-    
-    reference_number = f"IMY-{datetime.utcnow().strftime('%Y%m%d')}-{incident_id[-6:]}"
-    
-    return {
-        'success': True,
-        'reference_number': reference_number,
-        'submission_time': datetime.utcnow().isoformat(),
-        'acknowledgment': f'Breach notification submitted to IMY (ref: {reference_number})'
-    }
+    raise NotImplementedError('IMY submission is a manual, DPO-approved step')
 
-def notify_internal_stakeholders(incident_id: str, imy_reference: str, 
-                                  hours_until_deadline: float):
-    """Notify internal stakeholders about IMY notification"""
+def request_dpo_review(incident_id: str, draft_key: str,
+                       deadline: datetime, hours_remaining: float):
+    """Alert the DPO that a draft notification awaits review and submission"""
+    sns = boto3.client('sns')
+    sns.publish(
+        TopicArn=os.environ['DPO_SNS_TOPIC_ARN'],
+        Subject=f'ACTION REQUIRED: review GDPR breach notification {incident_id}',
+        Message=(
+            f'Draft IMY notification ready for review: s3://hack23-compliance-documents/{draft_key}\n'
+            f'Deadline (Art. 33): {deadline.isoformat()} UTC ({hours_remaining:.1f}h remaining)\n'
+            'After submitting in the IMY e-service, record the IMY reference number.'
+        )
+    )
+
+def notify_internal_stakeholders(incident_id: str, imy_reference: str,
+                                  submitted_at: datetime, deadline: datetime):
+    """Notify internal stakeholders about a CONFIRMED IMY notification"""
     
     sns = boto3.client('sns')
+    within_deadline = submitted_at <= deadline
+    status_line = ('✅ Submitted within 72-hour deadline' if within_deadline
+                   else '⚠ Submitted AFTER the 72-hour deadline: Art. 33(1) requires '
+                        'the reasons for the delay to accompany the notification')
     
     sns.publish(
-        TopicArn='arn:aws:sns:eu-west-1:123456789012:ExecutiveTeam',
-        Subject=f'✅ IMY Breach Notification Sent: {incident_id}',
+        TopicArn=os.environ['EXECUTIVE_SNS_TOPIC_ARN'],
+        Subject=f'IMY Breach Notification Submitted: {incident_id}',
         Message=f"""
 GDPR BREACH NOTIFICATION SUBMITTED TO IMY
 
 Incident: {incident_id}
 IMY Reference: {imy_reference}
-Submission Time: {datetime.utcnow().isoformat()}
-Hours Until Deadline: {hours_until_deadline:.1f}h
+Submission Time: {submitted_at.isoformat()}
+Deadline: {deadline.isoformat()}
 
-Status: ✅ Submitted within 72-hour deadline
+Status: {status_line}
 
 Next Steps:
 1. Monitor IMY response (expected within 3 months)
@@ -528,7 +607,7 @@ Responsible: Data Protection Officer (DPO)
     
     # Also notify DPO via SMS for critical breach
     sns.publish(
-        PhoneNumber='+46701234567',
+        PhoneNumber=os.environ['DPO_ALERT_PHONE'],  # from config, never hard-coded
         Message=f'IMY breach notification submitted for {incident_id}. Ref: {imy_reference}. Check email for details.'
     )
 
@@ -629,7 +708,7 @@ class CustomerStakeholder:
         elif self.days_until_next_review() <= 14:
             reminders.append({
                 'type': 'quarterly_security_review',
-                'status': '⚠️ DUE SOON',
+                'status': '⚠ DUE SOON',
                 'days_remaining': self.days_until_next_review(),
                 'action': 'Schedule review call within 2 weeks'
             })
@@ -702,19 +781,19 @@ class CustomerEngagementTracker:
                             overdue_reviews.append({
                                 'company': customer.company_name,
                                 'days_overdue': r['days_overdue'],
-                                'contact': customer.security_contact_email
+                                'stakeholder_id': customer.stakeholder_id  # no contact PII in reports
                             })
                         else:
                             upcoming_reviews.append({
                                 'company': customer.company_name,
                                 'days_remaining': r['days_remaining'],
-                                'contact': customer.security_contact_email
+                                'stakeholder_id': customer.stakeholder_id  # no contact PII in reports
                             })
                     
                     elif r['type'] == 'annual_pentest_report':
                         overdue_pentests.append({
                             'company': customer.company_name,
-                            'contact': customer.security_contact_email
+                            'stakeholder_id': customer.stakeholder_id  # no contact PII in reports
                         })
         
         report = {
@@ -740,16 +819,19 @@ class CustomerEngagementTracker:
         return report
     
     def send_engagement_report(self, report: Dict):
-        """Email weekly engagement report to customer success team"""
+        """Email weekly engagement report to customer success team.
+        Reports reference stakeholder_id only - never contact emails/phones;
+        recipients look up contacts in the access-controlled registry."""
         
         message = f"""
 WEEKLY CUSTOMER ENGAGEMENT REPORT
 {report['report_date']}
+(Contacts: look up each [stakeholder_id] in the StakeholderRegistry)
 
 OVERVIEW:
 - Total Enterprise Customers: {report['total_customers']}
 - Overdue Security Reviews: {report['overdue_reviews']['count']} 🔴
-- Upcoming Security Reviews (2 weeks): {report['upcoming_reviews']['count']} ⚠️
+- Upcoming Security Reviews (2 weeks): {report['upcoming_reviews']['count']} ⚠
 - Overdue Pentest Reports: {report['overdue_pentest_reports']['count']} 🔴
 
 IMMEDIATE ACTION REQUIRED:
@@ -758,17 +840,17 @@ IMMEDIATE ACTION REQUIRED:
         if report['overdue_reviews']['customers']:
             message += "\n🔴 OVERDUE SECURITY REVIEWS:\n"
             for customer in report['overdue_reviews']['customers']:
-                message += f"  - {customer['company']}: {customer['days_overdue']} days overdue ({customer['contact']})\n"
+                message += f"  - {customer['company']}: {customer['days_overdue']} days overdue [{customer['stakeholder_id']}]\n"
         
         if report['overdue_pentest_reports']['customers']:
             message += "\n🔴 OVERDUE PENTEST REPORTS:\n"
             for customer in report['overdue_pentest_reports']['customers']:
-                message += f"  - {customer['company']} ({customer['contact']})\n"
+                message += f"  - {customer['company']} [{customer['stakeholder_id']}]\n"
         
         if report['upcoming_reviews']['customers']:
-            message += "\n⚠️ UPCOMING SECURITY REVIEWS (NEXT 14 DAYS):\n"
+            message += "\n⚠ UPCOMING SECURITY REVIEWS (NEXT 14 DAYS):\n"
             for customer in report['upcoming_reviews']['customers']:
-                message += f"  - {customer['company']}: {customer['days_remaining']} days ({customer['contact']})\n"
+                message += f"  - {customer['company']}: {customer['days_remaining']} days [{customer['stakeholder_id']}]\n"
         
         self.sns.publish(
             TopicArn='arn:aws:sns:eu-west-1:123456789012:CustomerSuccessTeam',
@@ -801,7 +883,43 @@ if __name__ == "__main__":
     "DetermineNotificationRecipients": {
       "Type": "Task",
       "Resource": "arn:aws:lambda:eu-west-1:123456789012:function:DetermineStakeholders",
-      "Next": "ParallelNotifications"
+      "Next": "DpoLegalApproval"
+    },
+    "DpoLegalApproval": {
+      "Comment": "Human-in-the-loop: DPO (and legal, for customer/partner notices) reviews recipients and content before ANY external notification is sent.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:eu-west-1:123456789012:function:RequestNotificationApproval",
+        "Payload": {
+          "taskToken.$": "$$.Task.Token",
+          "incident.$": "$",
+          "approvers": ["dpo", "legal"]
+        }
+      },
+      "ResultPath": "$.approval",
+      "TimeoutSeconds": 172800,
+      "Catch": [
+        { "ErrorEquals": ["States.ALL"], "Next": "EscalateApprovalTimeout" }
+      ],
+      "Next": "ApprovalDecision"
+    },
+    "ApprovalDecision": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.approval.decision",
+          "StringEquals": "approved",
+          "Next": "ParallelNotifications"
+        }
+      ],
+      "Default": "EscalateApprovalTimeout"
+    },
+    "EscalateApprovalTimeout": {
+      "Comment": "Not approved / timed out: escalate to CEO + DPO; nothing is sent automatically.",
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:eu-west-1:123456789012:function:EscalateNotificationDecision",
+      "End": true
     },
     "ParallelNotifications": {
       "Type": "Parallel",
@@ -914,7 +1032,6 @@ def lambda_handler(event, context):
                 stakeholders_to_notify['customers'].append({
                     'stakeholder_id': customer['stakeholder_id'],
                     'name': customer['company_name'],
-                    'contact_email': customer['security_contact']['email'],
                     'notification_method': 'email',
                     'deadline_hours': sla_hours,
                     'required': True
@@ -933,7 +1050,6 @@ def lambda_handler(event, context):
                 stakeholders_to_notify['partners'].append({
                     'stakeholder_id': partner['stakeholder_id'],
                     'name': partner['organization_name'],
-                    'contact_email': partner['primary_contact']['email'],
                     'notification_method': 'email',
                     'required': True
                 })
@@ -945,12 +1061,14 @@ def lambda_handler(event, context):
             stakeholders_to_notify['insurance'].append({
                 'stakeholder_id': insurance['Item']['stakeholder_id'],
                 'name': insurance['Item']['organization_name'],
-                'contact_email': insurance['Item']['primary_contact']['email'],
                 'notification_method': 'email-and-phone',
                 'deadline_hours': 24,
                 'required': True
             })
     
+    # Output carries stakeholder_id only: contact details stay in the
+    # registry and are resolved by the sending step, so they never appear
+    # in Step Functions execution history or logs (data minimization)
     return {
         'stakeholders_to_notify': stakeholders_to_notify,
         'total_recipients': sum(len(v) for v in stakeholders_to_notify.values())
@@ -969,19 +1087,13 @@ def is_customer_affected(customer: Dict, incident: Dict) -> bool:
 ## Related ISMS Policies
 
 ### Core Stakeholder Management Framework
-- [👥 External Stakeholder Registry](https://github.com/Hack23/ISMS-PUBLIC/blob/main/External_Stakeholder_Registry.md) — Complete stakeholder identification and engagement procedures
-- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md) — Stakeholder communication governance
-- [🛡️ Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Privacy_Policy.md) — Data protection stakeholder transparency
+- [👥 External Stakeholder Registry](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/External_Stakeholder_Registry.md) — Complete stakeholder identification and engagement procedures
+- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md) — Stakeholder communication governance
+- [🛡 Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Privacy_Policy.md) — Data protection stakeholder transparency
 
 ### Incident and Communication
-- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Plan.md) — Stakeholder notification procedures
-- [📋 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md) — Stakeholder communication during crisis
-- [📝 Communication Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Communication_Policy.md) — External communication protocols
-
-### Regulatory Compliance
-- [📊 GDPR Compliance Procedures](https://github.com/Hack23/ISMS-PUBLIC/blob/main/GDPR_Compliance_Procedures.md) — Data protection authority engagement
-- [🔍 Data Breach Notification Procedure](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Breach_Notification_Procedure.md) — Regulatory breach notification
-- [✅ Compliance Monitoring](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Compliance_Monitoring_Policy.md) — Regulatory reporting schedule
+- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md) — Stakeholder notification procedures
+- [📋 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md) — Stakeholder communication during crisis
 
 ## Compliance Mapping
 

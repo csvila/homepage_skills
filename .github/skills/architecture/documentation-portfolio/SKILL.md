@@ -234,8 +234,8 @@ Stores information about Swedish politicians.
 | personId | String | PUBLIC | Unique ID from Riksdagen API |
 | firstName | String | PUBLIC | First name |
 | lastName | String | PUBLIC | Last name |
-| birthDate | Date | PUBLIC | Date of birth |
-| gender | String | PUBLIC | Gender (M/F) |
+| birthDate | Date | PERSONAL | Date of birth (GDPR personal data even if published; prefer storing birth year only - data minimization) |
+| gender | String | PERSONAL | Gender as published by the source (optional; omit if not needed for the stated purpose) |
 | createdAt | Timestamp | INTERNAL | Record creation time |
 | updatedAt | Timestamp | INTERNAL | Last update time |
 
@@ -243,7 +243,7 @@ Stores information about Swedish politicians.
 - `idx_politician_person_id` (UNIQUE) on `personId`
 - `idx_politician_name` on `lastName, firstName`
 
-**Data Retention:** Indefinite (historical political data)
+**Data Retention:** Public-role records kept as a public-interest archive (GDPR Art. 6(1)(e)/89, documented in the DPIA); PERSONAL attributes (birthDate, gender) reviewed annually and deleted when no longer necessary
 
 ### VOTE
 
@@ -262,7 +262,7 @@ Records individual votes cast by politicians.
 - `idx_vote_politician` on `politicianId`
 - `idx_vote_time` on `voteTime`
 
-**Data Retention:** Indefinite (historical voting records)
+**Data Retention:** Public-interest archive of official voting records (GDPR Art. 89 safeguards, documented legal basis and DPIA); reviewed annually
 
 ## Relationships
 
@@ -273,7 +273,8 @@ Records individual votes cast by politicians.
 
 ## Data Classification Summary
 
-- **PUBLIC**: Politician names, votes, documents (public record)
+- **PUBLIC**: Politician names, votes, documents (public record - still personal data under GDPR when linked to a person)
+- **PERSONAL**: Politician birthDate and gender (minimize, restrict access, defined retention)
 - **INTERNAL**: System IDs, timestamps, technical metadata
 - **CONFIDENTIAL**: None
 - **RESTRICTED**: None
@@ -425,9 +426,9 @@ flowchart TD
 - Security header validation
 
 ### Security Scan Thresholds
-- **Block deployment**: Critical vulnerabilities
-- **Warning**: High vulnerabilities (review required)
-- **Pass**: Medium or lower vulnerabilities
+- **Block deployment**: Critical and High vulnerabilities
+- **Exception**: Only via a formal, time-bound risk acceptance (risk owner sign-off, compensating control, fix deadline) recorded in the risk register
+- **Pass**: Medium or lower vulnerabilities (tracked and fixed within SLA)
 
 ### Lighthouse Budget
 - Performance: ≥ 90
@@ -529,21 +530,21 @@ This SWOT analysis evaluates the current state of the Hack23 Homepage and identi
 ## Threats (External Negative Factors)
 
 ### Competition
-- ⚠️ **Established players** - Large consultancies have brand recognition
-- ⚠️ **Price competition** - Offshore providers offer lower rates
-- ⚠️ **Feature parity** - Competitors may copy open-source approach
-- ⚠️ **Commoditization** - Risk of security consulting becoming commodity
+- ⚠ **Established players** - Large consultancies have brand recognition
+- ⚠ **Price competition** - Offshore providers offer lower rates
+- ⚠ **Feature parity** - Competitors may copy open-source approach
+- ⚠ **Commoditization** - Risk of security consulting becoming commodity
 
 ### Technology Risks
-- ⚠️ **Browser changes** - Could break existing functionality
-- ⚠️ **CDN outages** - Dependence on CloudFront availability
-- ⚠️ **Security vulnerabilities** - Supply chain attacks on dependencies
-- ⚠️ **Algorithm changes** - SEO rankings could drop suddenly
+- ⚠ **Browser changes** - Could break existing functionality
+- ⚠ **CDN outages** - Dependence on CloudFront availability
+- ⚠ **Security vulnerabilities** - Supply chain attacks on dependencies
+- ⚠ **Algorithm changes** - SEO rankings could drop suddenly
 
 ### Regulatory & Market
-- ⚠️ **Changing regulations** - New compliance requirements add complexity
-- ⚠️ **Economic downturn** - Budget cuts in security spending
-- ⚠️ **Privacy regulations** - Stricter rules may limit marketing
+- ⚠ **Changing regulations** - New compliance requirements add complexity
+- ⚠ **Economic downturn** - Budget cuts in security spending
+- ⚠ **Privacy regulations** - Stricter rules may limit marketing
 
 ## Strategy Matrix
 
@@ -618,8 +619,8 @@ This SWOT analysis evaluates the current state of the Hack23 Homepage and identi
 
 ## Related ISMS Policies
 
-- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Secure_Development_Policy.md)** - Documentation requirements
-- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)** - Overall framework
+- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md)** - Documentation requirements
+- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)** - Overall framework
 
 ## Related Documentation
 

@@ -43,6 +43,12 @@ Ensures product documentation is clear, comprehensive, and user-focused, helping
 - Provide examples
 - Keep up-to-date with product
 
+**Screenshot & Visual Sanitization - MUST:**
+- Capture from a demo/test environment populated with fictitious data (e.g. `user@example.com`, `Jane Doe`), never production
+- Remove or irreversibly mask (solid fill, not blur) tokens, API keys, session IDs, passwords, real e-mails, names, account/customer IDs, internal hostnames/IPs and URLs with query parameters
+- Strip image metadata (EXIF) before publishing
+- Review every visual for sensitive data before merge (a second reviewer for public docs)
+
 **Structure:**
 ```markdown
 # Feature Name
@@ -55,7 +61,7 @@ Ensures product documentation is clear, comprehensive, and user-focused, helping
 
 ## How to Use
 ### Step 1: [Action]
-[Detailed instructions with screenshots]
+[Detailed instructions with sanitized screenshots - fictitious data only]
 
 ### Step 2: [Action]
 [More instructions]

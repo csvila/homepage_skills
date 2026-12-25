@@ -1,5 +1,5 @@
 ---
-name: "Acceptable Use"
+name: acceptable-use
 description: "Behavioral expectations, professional standards, and responsible technology use"
 license: "Apache-2.0"
 version: "1.0"
@@ -14,7 +14,7 @@ related_policies: ["Acceptable_Use_Policy.md"]
 
 ## 🎯 Purpose
 
-Enforce behavioral expectations and professional standards for information technology use, based on [Acceptable Use Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Acceptable_Use_Policy.md).
+Enforce behavioral expectations and professional standards for information technology use, based on [Acceptable Use Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Acceptable_Use_Policy.md).
 
 **Key Principle:** *"Clear expectations create secure behaviors."*
 
@@ -27,7 +27,7 @@ Enforce behavioral expectations and professional standards for information techn
 - 📱 Mobile Device & Remote Work
 - 📢 Communication & Social Media
 
-## ⚙️ Security Rules
+## ⚙ Security Rules
 
 ### MUST Requirements
 
@@ -136,7 +136,7 @@ remote_work_controls:
 
 ## 🔗 Integration
 
-**Policies:** [Acceptable Use](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Acceptable_Use_Policy.md), [Information Security](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)
+**Policies:** [Acceptable Use](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Acceptable_Use_Policy.md), [Information Security](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)
 
 **Skills:** physical-security, mobile-device-management, data-classification
 
@@ -146,4 +146,4 @@ remote_work_controls:
 
 - **Version:** 1.0 | **Updated:** 2026-02-10
 - **License:** Apache-2.0
-- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
+- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)

@@ -1,5 +1,5 @@
 ---
-name: "Privacy Policy"
+name: privacy-policy
 description: "GDPR-compliant privacy framework, privacy by design, and data subject rights"
 license: "Apache-2.0"
 version: "1.0"
@@ -14,7 +14,7 @@ related_policies: ["Privacy_Policy.md"]
 
 ## 🎯 Purpose
 
-Enforce GDPR-compliant privacy controls and privacy-by-design principles, based on [Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Privacy_Policy.md).
+Enforce GDPR-compliant privacy controls and privacy-by-design principles, based on [Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Privacy_Policy.md).
 
 **Key Principle:** *"Privacy through transparency and user control."*
 
@@ -24,10 +24,10 @@ Enforce GDPR-compliant privacy controls and privacy-by-design principles, based 
 - 👤 Data Subject Rights (GDPR Articles 15-22)
 - 📋 Consent Management
 - 🔍 Privacy Impact Assessments
-- 🛡️ Data Protection Measures
+- 🛡 Data Protection Measures
 - 📊 Breach Notification (72-hour requirement)
 
-## ⚙️ Security Rules
+## ⚙ Security Rules
 
 ### MUST Requirements
 
@@ -62,7 +62,8 @@ gdpr_compliance:
   
   breach_notification:
     - assess_risk: within_24_hours_of_discovery
-    - notify_authority: within_72_hours_if_high_risk
+    - notify_authority: within_72_hours_unless_unlikely_to_result_in_risk  # GDPR Art. 33
+    - document_all_breaches: even_when_not_notified  # Art. 33(5)
     - notify_subjects: without_undue_delay_if_high_risk
 ```
 
@@ -189,7 +190,7 @@ breach_response:
 
 ## 🔗 Integration
 
-**Policies:** [Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Privacy_Policy.md), [Data Classification](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Classification_Policy.md)
+**Policies:** [Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Privacy_Policy.md), [Data Classification](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Data_Classification_Policy.md)
 
 **Skills:** data-classification, cryptography, access-control
 
@@ -199,4 +200,4 @@ breach_response:
 
 - **Version:** 1.0 | **Updated:** 2026-02-10
 - **License:** Apache-2.0
-- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
+- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)

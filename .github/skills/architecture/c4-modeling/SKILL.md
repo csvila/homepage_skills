@@ -122,11 +122,11 @@ C4Container
     Rel(user, cdn, "Loads static assets", "HTTPS")
     Rel(web, api, "Makes API calls", "HTTPS/REST")
     Rel(web, auth, "Authenticates", "OAuth 2.0")
-    Rel(api, db, "Reads/Writes", "JDBC/SSL")
-    Rel(api, cache, "Reads/Writes", "Redis Protocol")
+    Rel(api, db, "Reads/Writes", "JDBC over TLS")
+    Rel(api, cache, "Reads/Writes", "Redis over TLS")
     Rel(api, search, "Queries", "HTTPS/REST")
     Rel(worker, riksdagen, "Fetches data", "HTTPS/REST")
-    Rel(worker, db, "Writes", "JDBC/SSL")
+    Rel(worker, db, "Writes", "JDBC over TLS")
     
     UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 ```
@@ -171,7 +171,7 @@ C4Component
     Rel(politicianService, cacheLayer, "Uses")
     Rel(voteService, cacheLayer, "Uses")
     
-    Rel(dataAccess, db, "Reads/Writes", "JDBC")
+    Rel(dataAccess, db, "Reads/Writes", "JDBC over TLS")
     Rel(worker, dataAccess, "Writes data")
     
     UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
@@ -195,7 +195,7 @@ C4Container
     
     Rel(visitor, cloudfront, "Visits", "HTTPS")
     Rel(cloudfront, s3, "Fetches content", "HTTPS")
-    Rel(github, s3, "Deploys to", "AWS SDK")
+    Rel(github, s3, "Deploys to", "AWS SDK over HTTPS")
     
     UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 ```
@@ -237,7 +237,7 @@ C4Container
     
     Rel(admin, api, "HTTPS + JWT + MFA", "Admin access")
     
-    Rel(lambda, db, "JDBC over SSL", "VPC private subnet")
+    Rel(lambda, db, "JDBC over TLS", "VPC private subnet")
     Rel(lambda, cache, "Redis over TLS", "VPC private subnet")
     
     UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
@@ -280,22 +280,22 @@ C4Container
     Rel(web, gateway, "API calls", "HTTPS/REST")
     Rel(mobile, gateway, "API calls", "HTTPS/REST")
     
-    Rel(gateway, politicianSvc, "Routes", "gRPC")
-    Rel(gateway, voteSvc, "Routes", "gRPC")
-    Rel(gateway, analyticsSvc, "Routes", "gRPC")
-    Rel(gateway, notificationSvc, "Routes", "WebSocket")
+    Rel(gateway, politicianSvc, "Routes", "gRPC over mTLS")
+    Rel(gateway, voteSvc, "Routes", "gRPC over mTLS")
+    Rel(gateway, analyticsSvc, "Routes", "gRPC over mTLS")
+    Rel(gateway, notificationSvc, "Routes", "WSS (WebSocket over TLS)")
     
-    Rel(politicianSvc, politicianDb, "Reads/Writes", "SQL")
-    Rel(voteSvc, voteDb, "Reads/Writes", "SQL")
-    Rel(analyticsSvc, analyticsDb, "Reads/Writes", "SQL")
+    Rel(politicianSvc, politicianDb, "Reads/Writes", "SQL over TLS")
+    Rel(voteSvc, voteDb, "Reads/Writes", "SQL over TLS")
+    Rel(analyticsSvc, analyticsDb, "Reads/Writes", "SQL over TLS")
     
-    Rel(politicianSvc, eventBus, "Publishes events", "Kafka")
-    Rel(voteSvc, eventBus, "Publishes events", "Kafka")
-    Rel(analyticsSvc, eventBus, "Subscribes to events", "Kafka")
-    Rel(notificationSvc, eventBus, "Subscribes to events", "Kafka")
+    Rel(politicianSvc, eventBus, "Publishes events", "Kafka over mTLS")
+    Rel(voteSvc, eventBus, "Publishes events", "Kafka over mTLS")
+    Rel(analyticsSvc, eventBus, "Subscribes to events", "Kafka over mTLS")
+    Rel(notificationSvc, eventBus, "Subscribes to events", "Kafka over mTLS")
     
-    Rel(politicianSvc, cache, "Uses", "Redis")
-    Rel(voteSvc, cache, "Uses", "Redis")
+    Rel(politicianSvc, cache, "Uses", "Redis over TLS")
+    Rel(voteSvc, cache, "Uses", "Redis over TLS")
     Rel(analyticsSvc, ml, "Inference", "HTTPS/REST")
     
     UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
@@ -309,7 +309,7 @@ C4Container
 - Use clear, descriptive names for elements
 - Use consistent terminology across diagrams
 - Specify technology/framework in Container diagrams
-- Include protocols in relationship labels
+- Include protocols AND transport encryption in relationship labels (e.g. "JDBC over TLS", "gRPC over mTLS", "Kafka over mTLS"); unencrypted internal protocols MUST NOT be modelled as acceptable
 
 ### Visual Clarity
 
@@ -341,8 +341,8 @@ docs/
 
 ## Related ISMS Policies
 
-- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Secure_Development_Policy.md)** - Architecture documentation requirements
-- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)** - Security architecture
+- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md)** - Architecture documentation requirements
+- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)** - Security architecture
 
 ## Related Documentation
 

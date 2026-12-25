@@ -184,7 +184,17 @@ Audience Analysis:
 - Values, concerns, and motivations
 - Trust in institutions and messengers
 - Existing narratives and beliefs
-- Persuadability and mobilization potential
+- Level of engagement with the issue (segment-level, aggregated data only)
+
+MUST:
+- Analyze audiences only as aggregated segments using public or anonymized
+  data (surveys, published research, aggregate platform statistics)
+
+MUST NOT:
+- Profile identifiable individuals (psychographic, political or
+  "persuadability" scores, micro-targeting lists)
+- Infer special-category data (political opinion, religion, health,
+  ethnicity) about individuals
 ```
 
 ### Message Development
@@ -252,7 +262,9 @@ Phase 5: Evaluation
 Personal Security:
 - Use VPNs and encrypted communications
 - Practice good digital hygiene
-- Separate personal and operational accounts
+- Separate personal accounts from identified institutional accounts
+  (clearly attributed to the organization); NEVER create or use fake
+  personas, sock puppets or unattributed accounts
 - Be aware of surveillance risks
 
 Organizational Security:

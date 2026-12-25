@@ -8,7 +8,7 @@ license: Apache-2.0
 
 ## Purpose
 
-This skill implements data classification requirements as defined in the [Hack23 ISMS Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Classification_Policy.md). It ensures that all data is properly classified and handled according to its sensitivity level.
+This skill implements data classification requirements as defined in the [Hack23 ISMS Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Data_Classification_Policy.md). It ensures that all data is properly classified and handled according to its sensitivity level.
 
 ## Rules
 
@@ -233,12 +233,12 @@ Hack23 uses four classification levels:
 - Standard deletion
 
 **INTERNAL:**
-- Secure deletion (overwrite)
+- Standard deletion; media sanitized (NIST SP 800-88 Clear) before reuse
 - Shred physical documents
 
 **CONFIDENTIAL:**
-- Secure deletion with verification
-- Multiple overwrites
+- Cryptographic erasure (destroy the data key) with verification
+- Media purged or destroyed per NIST SP 800-88 (overwriting is not effective on SSD/cloud)
 - Cross-cut shred physical documents
 - Degauss magnetic media
 
@@ -340,25 +340,39 @@ const logger = winston.createLogger({
   ]
 });
 
-// Safe logging helper
+// Allowlist of fields that may ever appear in logs; anything else is redacted
+const LOGGABLE_FIELDS = new Set(['username', 'email', 'ipAddress', 'userId', 'requestId', 'action', 'targetUserId']);
+// Personal data that is INTERNAL but must still be masked in logs
+const FIELD_MASKERS = { email: maskEmail, ipAddress: maskIp };
+
+// Safe logging helper - FAIL CLOSED: untagged or unknown data is redacted
 function logSafely(level, message, metadata = {}) {
-  // Filter out sensitive data
   const safeMetadata = {};
   
-  for (const [key, value] of Object.entries(metadata)) {
-    const classification = value?.classification || 'INTERNAL';
+  for (const [key, entry] of Object.entries(metadata)) {
+    const classification = entry?.classification; // no default: untagged = unknown
+    const value = entry?.value;
     
     // NEVER log RESTRICTED data
     if (classification === 'RESTRICTED') {
       safeMetadata[key] = '[RESTRICTED - REDACTED]';
     }
+    // Untagged or not on the allowlist: redact (fail closed)
+    else if (!classification || !LOGGABLE_FIELDS.has(key)) {
+      safeMetadata[key] = '[UNCLASSIFIED - REDACTED]';
+    }
     // Mask CONFIDENTIAL data
     else if (classification === 'CONFIDENTIAL') {
       safeMetadata[key] = maskConfidential(value);
     }
-    // INTERNAL and PUBLIC can be logged
+    // INTERNAL and PUBLIC can be logged, masking personal data
+    else if (classification === 'INTERNAL' || classification === 'PUBLIC') {
+      const mask = FIELD_MASKERS[key];
+      safeMetadata[key] = mask ? mask(value) : value;
+    }
+    // Unknown classification label: redact
     else {
-      safeMetadata[key] = value;
+      safeMetadata[key] = '[UNCLASSIFIED - REDACTED]';
     }
   }
   
@@ -372,15 +386,30 @@ function maskConfidential(value) {
   return '***';
 }
 
+function maskEmail(value) {
+  if (typeof value !== 'string' || !value.includes('@')) return '***';
+  const [local, domain] = value.split('@');
+  return local.substring(0, 1) + '***@' + domain;
+}
+
+function maskIp(value) {
+  if (typeof value !== 'string') return '***';
+  if (value.includes(':')) return value.split(':').slice(0, 3).join(':') + '::/48'; // IPv6
+  const parts = value.split('.');
+  return parts.length === 4 ? `${parts[0]}.${parts[1]}.${parts[2]}.0/24` : '***';
+}
+
 // Usage
 logSafely('info', 'User login', {
   username: { value: 'john_doe', classification: 'PUBLIC' },
   email: { value: 'john@example.com', classification: 'INTERNAL' },
   ipAddress: { value: '192.168.1.1', classification: 'INTERNAL' },
-  password: { value: 'secretpassword', classification: 'RESTRICTED' } // Will be redacted
+  password: { value: 'secretpassword', classification: 'RESTRICTED' }, // Will be redacted
+  sessionToken: { value: 'abc123' } // Untagged: will be redacted
 });
 
-// Output: { username: 'john_doe', email: 'john@example.com', ipAddress: '192.168.1.1', password: '[RESTRICTED - REDACTED]' }
+// Output: { username: 'john_doe', email: 'j***@example.com', ipAddress: '192.168.1.0/24',
+//           password: '[RESTRICTED - REDACTED]', sessionToken: '[UNCLASSIFIED - REDACTED]' }
 ```
 
 ### Example 4: API Response Classification
@@ -400,7 +429,8 @@ function filterResponseByClassification(data, userRole) {
   
   const filtered = {};
   for (const [key, value] of Object.entries(data)) {
-    const classification = value?.classification || 'INTERNAL';
+    // Fail closed: untagged fields are treated as RESTRICTED and dropped
+    const classification = value?.classification || 'RESTRICTED';
     
     if (classification === 'RESTRICTED') {
       // Never include RESTRICTED data in API responses
@@ -417,7 +447,31 @@ function filterResponseByClassification(data, userRole) {
 
 // Usage
 app.get('/api/user/:id', requireAuth, async (req, res) => {
+  // Object-level authorization (prevents IDOR): callers may read only their
+  // own record unless they hold the explicit 'read:any_user' permission.
+  const isOwner = String(req.params.id) === String(req.user.id);
+  const canReadAny = Array.isArray(req.user.permissions) &&
+    req.user.permissions.includes('read:any_user');
+  if (!isOwner && !canReadAny) {
+    logSafely('warn', 'Denied user record access', {
+      userId: { value: req.user.id, classification: 'INTERNAL' },
+      targetUserId: { value: req.params.id, classification: 'INTERNAL' }
+    });
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  
   const user = await db.users.findById(req.params.id);
+  if (!user) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  
+  if (!isOwner) {
+    // Audit privileged access to another user's record
+    logSafely('info', 'Privileged user record access', {
+      userId: { value: req.user.id, classification: 'INTERNAL' },
+      targetUserId: { value: req.params.id, classification: 'INTERNAL' }
+    });
+  }
   
   const userData = {
     username: { data: user.username, classification: 'PUBLIC' },
@@ -460,13 +514,23 @@ async function setFileClassification(filePath, classification) {
   await fs.promises.chmod(filePath, permissions[classification]);
 }
 
-// Get file classification
+// Get file classification — FAIL CLOSED: a missing, unreadable or unknown
+// label is treated as RESTRICTED (strictest handling) and raises an alert
 async function getFileClassification(filePath) {
+  const validClassifications = ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'RESTRICTED'];
   try {
-    return await xattr.get(filePath, 'user.classification');
+    const value = (await xattr.get(filePath, 'user.classification')).toString('utf8');
+    if (validClassifications.includes(value)) {
+      return value;
+    }
+    logger.error('Unknown classification label; treating as RESTRICTED', { file: filePath });
   } catch (err) {
-    return 'INTERNAL'; // Default classification
+    logger.error('Classification unreadable; treating as RESTRICTED', {
+      file: filePath,
+      error: err.code
+    });
   }
+  return 'RESTRICTED';
 }
 
 // Verify file handling based on classification
@@ -475,73 +539,76 @@ async function verifyFileHandling(filePath) {
   
   switch (classification) {
     case 'RESTRICTED':
-    case 'CONFIDENTIAL':
+    case 'CONFIDENTIAL': {
       // Verify encryption
       const encrypted = await isFileEncrypted(filePath);
       if (!encrypted) {
         throw new Error(`${classification} file must be encrypted: ${filePath}`);
       }
       break;
+    }
       
-    case 'INTERNAL':
+    case 'INTERNAL': {
       // Verify access controls
       const stats = await fs.promises.stat(filePath);
       if (stats.mode & 0o004) { // World readable
         throw new Error(`INTERNAL file must not be world-readable: ${filePath}`);
       }
       break;
+    }
+
+    case 'PUBLIC':
+      break;
+
+    default:
+      // Never skip checks for an unexpected value
+      throw new Error(`Unhandled classification for ${filePath}`);
   }
 }
 ```
 
 ### Example 6: Secure Deletion by Classification
 
+Overwriting files in place (e.g. DoD 5220.22-M multi-pass) does **not**
+sanitize SSDs (wear levelling), copy-on-write/journaling filesystems, snapshots,
+backups or cloud storage. Follow **NIST SP 800-88**: for CONFIDENTIAL and
+RESTRICTED data use **cryptographic erasure** — encrypt each object with its own
+data key (envelope encryption via KMS/HSM) and destroy that key at disposal;
+physical media are purged/destroyed per SP 800-88 and the disposal is recorded.
+
 ```javascript
-const crypto = require('crypto');
 const fs = require('fs').promises;
 
-async function secureDelete(filePath, classification) {
-  const stats = await fs.stat(filePath);
-  const fileSize = stats.size;
-  
+// `keyStore` is your KMS/HSM wrapper (external): each CONFIDENTIAL/RESTRICTED
+// file is encrypted with its own data key, referenced by keyId.
+async function secureDelete(filePath, classification, keyId) {
   switch (classification) {
     case 'PUBLIC':
     case 'INTERNAL':
-      // Simple deletion
+      // Standard deletion
       await fs.unlink(filePath);
       break;
-      
+
     case 'CONFIDENTIAL':
-      // Overwrite with random data 3 times
-      for (let i = 0; i < 3; i++) {
-        const randomData = crypto.randomBytes(fileSize);
-        await fs.writeFile(filePath, randomData);
-      }
-      // Then delete
-      await fs.unlink(filePath);
-      break;
-      
     case 'RESTRICTED':
-      // Overwrite with random data 7 times (DoD 5220.22-M standard)
-      for (let i = 0; i < 7; i++) {
-        const randomData = crypto.randomBytes(fileSize);
-        await fs.writeFile(filePath, randomData);
-        // Sync to ensure write to disk
-        const fd = await fs.open(filePath, 'r+');
-        await fd.sync();
-        await fd.close();
+      if (!keyId) {
+        throw new Error(`${classification} file has no data key; cannot crypto-erase`);
       }
-      // Final overwrite with zeros
-      await fs.writeFile(filePath, Buffer.alloc(fileSize, 0));
-      // Then delete
+      // Cryptographic erasure: destroying the key renders every copy of the
+      // ciphertext (replicas, snapshots, backups) unrecoverable
+      await keyStore.scheduleKeyDestruction(keyId);
       await fs.unlink(filePath);
       break;
+
+    default:
+      throw new Error(`Unknown classification: ${classification}`);
   }
-  
-  // Log secure deletion
+
+  // Record the disposal (evidence for NIST SP 800-88 / ISO 27001 A.8.10)
   logger.info('Secure deletion completed', {
     file: filePath,
     classification: classification,
+    method: keyId ? 'crypto-erase' : 'delete',
     timestamp: new Date().toISOString()
   });
 }
@@ -549,10 +616,10 @@ async function secureDelete(filePath, classification) {
 
 ## Related ISMS Policies
 
-- **[Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Classification_Policy.md)** - Primary policy for data classification
-- **[Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Privacy_Policy.md)** - Data protection and privacy requirements
-- **[Cryptographic Controls Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Cryptographic_Controls_Policy.md)** - Encryption requirements
-- **[Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Access_Control_Policy.md)** - Access control by classification
+- **[Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Data_Classification_Policy.md)** - Primary policy for data classification
+- **[Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Privacy_Policy.md)** - Data protection and privacy requirements
+- **[Cryptographic Controls Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Cryptography_Policy.md)** - Encryption requirements
+- **[Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Access_Control_Policy.md)** - Access control by classification
 
 ## Related Documentation
 

@@ -219,7 +219,7 @@ The Hack23 Homepage is a static website deployed on AWS S3 with CloudFront CDN. 
 
 **Data Classification:**
 - All website content: PUBLIC
-- No personal data collected
+- Only personal data processed: IP address and user-agent in CloudFront/S3 access logs (classified INTERNAL, legitimate interest, 90-day retention)
 - No cookies or tracking (privacy by design)
 
 **Encryption:**
@@ -263,14 +263,15 @@ C4Container
 ### Firewall Rules
 
 - CloudFront: Accept HTTPS (443) only, redirect HTTP to HTTPS
-- S3: Block all public access, allow only CloudFront OAI and GitHub Actions IAM role
-- WAF: Rate limiting (100 requests/5 minutes per IP), geo-blocking for known threat countries
+- S3: Block all public access, allow only CloudFront Origin Access Control (OAC, bucket policy conditioned on `AWS:SourceArn` of the distribution) and the GitHub Actions IAM role
+- WAF: Per-IP rate limiting and geo-based filtering (exact thresholds and rules are kept in internal, access-controlled documentation - never in public docs)
 
 ## Monitoring & Logging
 
 **Logging:**
-- CloudFront access logs → S3 bucket
-- S3 access logs enabled
+- CloudFront access logs → S3 bucket (contain IP addresses = personal data:
+  encrypted, access restricted, S3 lifecycle rule deletes after 90 days)
+- S3 access logs enabled (same protection and 90-day retention)
 - GitHub Actions workflow logs
 - AWS CloudTrail for API activity
 
@@ -308,7 +309,8 @@ C4Container
 - A.5.7: Automated security scanning
 
 ### GDPR
-- No personal data collected (Article 4)
+- Minimal personal data: IP addresses/user-agents in access logs only (Article 4(1))
+- Legal basis: legitimate interest in security and operations (Article 6(1)(f)); retention 90 days; disclosed in the privacy policy
 - Privacy by design (Article 25)
 - No cookies, no tracking
 
@@ -318,13 +320,15 @@ C4Container
 
 ## Security Metrics
 
+> Template: fill "Current" only with measured values and their source/date.
+
 | Metric | Target | Current |
 |--------|--------|---------|
-| Critical vulnerabilities | 0 | 0 |
-| High vulnerabilities | < 5 | 2 |
-| Lighthouse Security Score | 100 | 100 |
-| TLS Score (SSL Labs) | A+ | A+ |
-| Security Headers Score | A+ | A |
+| Critical vulnerabilities | 0 | `<measured value, source, date>` |
+| High vulnerabilities | < 5 | `<measured value, source, date>` |
+| Lighthouse Security Score | 100 | `<measured value, source, date>` |
+| TLS Score (SSL Labs) | A+ | `<measured value, source, date>` |
+| Security Headers Score | A+ | `<measured value, source, date>` |
 
 ## Risk Register
 
@@ -385,62 +389,66 @@ Static corporate website hosted on AWS S3 with CloudFront CDN. No user authentic
 
 ## Threats (STRIDE Analysis)
 
+> Template: set each Status (`Mitigated` / `Partial` / `Open`) only after verifying the control, and link the evidence (config, scan report, test). Never copy statuses from this example.
+
 ### Spoofing
 
 | Threat | Likelihood | Impact | Risk | Mitigation | Status |
 |--------|-----------|--------|------|-----------|--------|
-| Attacker impersonates Hack23 website | Low | High | Medium | HTTPS with HSTS, valid SSL cert | ✅ Mitigated |
-| GitHub account takeover | Medium | High | High | 2FA required, strong passwords | ✅ Mitigated |
-| AWS credential compromise | Low | Critical | High | IAM roles, no long-lived keys, AWS MFA | ✅ Mitigated |
+| Attacker impersonates Hack23 website | Low | High | Medium | HTTPS with HSTS, valid SSL cert | `<status>` — fill only with evidence |
+| GitHub account takeover | Medium | High | High | 2FA required, strong passwords | `<status>` — fill only with evidence |
+| AWS credential compromise | Low | Critical | High | IAM roles, no long-lived keys, AWS MFA | `<status>` — fill only with evidence |
 
 ### Tampering
 
 | Threat | Likelihood | Impact | Risk | Mitigation | Status |
 |--------|-----------|--------|------|-----------|--------|
-| Malicious code injection in build | Low | High | Medium | Code review, branch protection, CodeQL | ✅ Mitigated |
-| S3 content modification | Low | High | Medium | S3 versioning, access logging, IAM restrictions | ✅ Mitigated |
-| Dependency substitution | Medium | High | High | Package lock files, Dependabot alerts | ⚠️ Partial |
+| Malicious code injection in build | Low | High | Medium | Code review, branch protection, CodeQL | `<status>` — fill only with evidence |
+| S3 content modification | Low | High | Medium | S3 versioning, access logging, IAM restrictions | `<status>` — fill only with evidence |
+| Dependency substitution | Medium | High | High | Package lock files, Dependabot alerts | `<status>` — fill only with evidence |
 
 ### Repudiation
 
 | Threat | Likelihood | Impact | Risk | Mitigation | Status |
 |--------|-----------|--------|------|-----------|--------|
-| Unauthorized changes without audit trail | Low | Medium | Low | Git history, GitHub audit log, CloudTrail | ✅ Mitigated |
+| Unauthorized changes without audit trail | Low | Medium | Low | Git history, GitHub audit log, CloudTrail | `<status>` — fill only with evidence |
 
 ### Information Disclosure
 
 | Threat | Likelihood | Impact | Risk | Mitigation | Status |
 |--------|-----------|--------|------|-----------|--------|
-| Exposure of internal documentation | Low | Low | Low | No sensitive info in public repo, separate ISMS repo | ✅ Mitigated |
-| AWS credentials leaked in logs | Low | High | Medium | No secrets in code, secret scanning enabled | ✅ Mitigated |
+| Exposure of internal documentation | Low | Low | Low | No sensitive info in public repo, separate ISMS repo | `<status>` — fill only with evidence |
+| AWS credentials leaked in logs | Low | High | Medium | No secrets in code, secret scanning enabled | `<status>` — fill only with evidence |
 
 ### Denial of Service
 
 | Threat | Likelihood | Impact | Risk | Mitigation | Status |
 |--------|-----------|--------|------|-----------|--------|
-| DDoS attack on website | Medium | Medium | Medium | CloudFront DDoS protection, WAF rate limiting | ✅ Mitigated |
-| S3 bucket deletion | Low | High | Medium | S3 versioning, MFA delete, backups | ✅ Mitigated |
-| GitHub repository deletion | Low | High | Medium | Repository protection rules, backups | ✅ Mitigated |
+| DDoS attack on website | Medium | Medium | Medium | CloudFront DDoS protection, WAF rate limiting | `<status>` — fill only with evidence |
+| S3 bucket deletion | Low | High | Medium | S3 versioning, MFA delete, backups | `<status>` — fill only with evidence |
+| GitHub repository deletion | Low | High | Medium | Repository protection rules, backups | `<status>` — fill only with evidence |
 
 ### Elevation of Privilege
 
 | Threat | Likelihood | Impact | Risk | Mitigation | Status |
 |--------|-----------|--------|------|-----------|--------|
-| Privilege escalation in GitHub | Low | High | Medium | Least privilege, branch protection, audit logging | ✅ Mitigated |
-| AWS IAM privilege escalation | Low | Critical | High | Least privilege IAM policies, AWS Organizations SCPs | ✅ Mitigated |
+| Privilege escalation in GitHub | Low | High | Medium | Least privilege, branch protection, audit logging | `<status>` — fill only with evidence |
+| AWS IAM privilege escalation | Low | Critical | High | Least privilege IAM policies, AWS Organizations SCPs | `<status>` — fill only with evidence |
 
 ## Risk Assessment Summary
 
 | Risk Level | Count | Action Required |
 |-----------|-------|-----------------|
-| Critical | 0 | N/A |
-| High | 3 | Monitor and maintain mitigations |
-| Medium | 5 | Review quarterly |
-| Low | 2 | Accept |
+| Critical | `<n>` | N/A |
+| High | `<n>` | Monitor and maintain mitigations |
+| Medium | `<n>` | Review quarterly |
+| Low | `<n>` | Accept |
 
 ## Residual Risks
 
 ### Accepted Risks
+
+> Each accepted risk requires formal risk-owner sign-off (`accepted_by`, date, review date) per the Risk Assessment methodology.
 
 1. **Dependency vulnerabilities (Medium)**
    - Justification: Low exploitability for static site, regular updates via Dependabot
@@ -454,17 +462,17 @@ Static corporate website hosted on AWS S3 with CloudFront CDN. No user authentic
 
 | Control | Type | Status |
 |---------|------|--------|
-| HTTPS/TLS 1.2+ | Preventive | ✅ Implemented |
-| AWS WAF | Preventive | ✅ Implemented |
-| IAM least privilege | Preventive | ✅ Implemented |
-| 2FA for GitHub | Preventive | ✅ Implemented |
-| Code review | Preventive | ✅ Implemented |
-| Branch protection | Preventive | ✅ Implemented |
-| CodeQL scanning | Detective | ✅ Implemented |
-| Dependabot alerts | Detective | ✅ Implemented |
-| CloudWatch monitoring | Detective | ✅ Implemented |
-| S3 versioning | Corrective | ✅ Implemented |
-| Incident response plan | Corrective | ✅ Implemented |
+| HTTPS/TLS 1.2+ | Preventive | `<status + evidence link>` |
+| AWS WAF | Preventive | `<status + evidence link>` |
+| IAM least privilege | Preventive | `<status + evidence link>` |
+| 2FA for GitHub | Preventive | `<status + evidence link>` |
+| Code review | Preventive | `<status + evidence link>` |
+| Branch protection | Preventive | `<status + evidence link>` |
+| CodeQL scanning | Detective | `<status + evidence link>` |
+| Dependabot alerts | Detective | `<status + evidence link>` |
+| CloudWatch monitoring | Detective | `<status + evidence link>` |
+| S3 versioning | Corrective | `<status + evidence link>` |
+| Incident response plan | Corrective | `<status + evidence link>` |
 
 ## Review Schedule
 
@@ -478,10 +486,9 @@ Static corporate website hosted on AWS S3 with CloudFront CDN. No user authentic
 
 ## Related ISMS Policies
 
-- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)** - Overall security framework
-- **[Risk Assessment Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Assessment_Policy.md)** - Risk management approach
-- **[Incident Response Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Policy.md)** - Security incident handling
-- **[Security Monitoring Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Security_Monitoring_and_Logging_Policy.md)** - Logging and monitoring requirements
+- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)** - Overall security framework
+- **[Risk Assessment Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Assessment_Methodology.md)** - Risk management approach
+- **[Incident Response Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md)** - Security incident handling
 
 ## Related Documentation
 

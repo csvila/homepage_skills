@@ -1,7 +1,8 @@
 ---
+name: disaster-recovery
+description: AWS-native disaster recovery using Resilience Hub, Fault Injection Service with stop conditions, multi-region failover, and validated restore testing
 license: Apache-2.0
 skill_category: operations
-skill_name: disaster-recovery
 difficulty: advanced
 tags: [disaster-recovery, aws, multi-region, fis, chaos-engineering, resilience-hub, automation]
 related_policies:
@@ -24,7 +25,7 @@ compliance_frameworks:
 
 This skill defines **AWS-native disaster recovery procedures** leveraging AWS Resilience Hub, AWS Fault Injection Service (FIS), and Systems Manager automation for systematic technical recovery validation. Disaster recovery focuses on infrastructure and data restoration while business continuity handles operational procedures.
 
-Based on the [Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Disaster_Recovery_Plan.md) from Hack23 AB's ISMS framework, this skill demonstrates how **evidence-based chaos engineering directly enables both technical resilience and competitive advantage**—providing auditable proof of recovery capabilities through continuous validation.
+Based on the [Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Disaster_Recovery_Plan.md) from Hack23 AB's ISMS framework, this skill demonstrates how **evidence-based chaos engineering directly enables both technical resilience and competitive advantage**—providing auditable proof of recovery capabilities through continuous validation.
 
 ## Rules (Disaster Recovery MUST/MUST NOT)
 
@@ -32,7 +33,7 @@ Based on the [Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob
 
 #### AWS Resilience Hub Policy Enforcement
 - **MUST define Resilience Hub policies** for all production applications:
-  - 🎯 RTO/RPO requirements per [Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
+  - 🎯 RTO/RPO requirements per [Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
   - 🔰 Application resilience assessments (daily for critical systems)
   - 🚦 Deployment gating based on resilience compliance
   - 📊 Evidence collection and audit trail generation
@@ -50,6 +51,8 @@ Based on the [Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob
   - 🎯 Quarterly experiments for high-priority systems (95% coverage)
   - 📋 FIS templates with SSM automation integration
   - ✅ Automated recovery validation and evidence collection
+  - 🛑 Every FIS template MUST have a CloudWatch alarm stop condition (`Source: aws:cloudwatch:alarm`); `Source: none` is prohibited
+  - 🔐 FIS/SSM roles scoped to specific document ARNs and a specific `iam:PassRole` target — no `Resource: '*'` for automation, no `*FullAccess` managed policies
 
 #### Infrastructure as Code (IaC) for Recovery
 - **MUST maintain IaC for disaster recovery**:
@@ -58,7 +61,7 @@ Based on the [Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob
   - 🧪 Automated IaC testing in non-production environments
   - 🔄 Rollback procedures through IaC versioning
 
-### ⚠️ MUST NOT: Prohibited Disaster Recovery Practices
+### ⚠ MUST NOT: Prohibited Disaster Recovery Practices
 
 #### Untested Recovery Procedures
 - **MUST NOT rely on untested DR capabilities**:
@@ -97,7 +100,19 @@ Parameters:
   FaultDuration:
     Type: String
     Default: 'PT5M'
+    # Must stay below the FIS action maxDuration (PT8M) so the SSM rollback
+    # step always runs inside the experiment window.
+    AllowedValues: ['PT1M', 'PT2M', 'PT3M', 'PT5M']
     Description: 'Fault injection duration (ISO 8601 format)'
+  TargetApplicationRoleName:
+    Type: String
+    Default: 'ApiGatewayLambdaRole'
+    AllowedPattern: '^[A-Za-z0-9+=,.@_-]{1,64}$'
+    Description: 'IAM role used by API Gateway to invoke the Lambda (fault target)'
+  ApiName:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9 ._-]{1,128}$'
+    Description: 'API Gateway API name (CloudWatch ApiName dimension) watched by the stop-condition alarm'
 
 Resources:
   # IAM Policy to deny Lambda invocation
@@ -131,6 +146,7 @@ Resources:
           Duration:
             type: String
             description: 'Fault injection duration (ISO 8601)'
+            allowedPattern: '^PT([1-5])M$'
           TargetApplicationRoleName:
             type: String
             description: 'Target IAM role name'
@@ -173,6 +189,8 @@ Resources:
     Type: AWS::FIS::ExperimentTemplate
     Properties:
       Description: 'Deny API Gateway Lambda access via SSM automation'
+      # SSM automation actions have no FIS targets, but the property is required
+      Targets: {}
       Actions:
         InjectAccessDenied:
           ActionId: 'aws:ssm:start-automation-execution'
@@ -183,20 +201,25 @@ Resources:
               {
                 "TargetResourceDenyPolicyArn": "${LambdaDenyPolicy}",
                 "Duration": "${FaultDuration}",
-                "TargetApplicationRoleName": "ApiGatewayLambdaRole",
+                "TargetApplicationRoleName": "${TargetApplicationRoleName}",
                 "AutomationAssumeRole": "${SsmAutomationRole.Arn}"
               }
             maxDuration: 'PT8M'
       RoleArn: !GetAtt FisExperimentRole.Arn
+      # MANDATORY guardrail: FIS halts the experiment (and the SSM document
+      # rolls back) as soon as the alarm enters ALARM. Never `Source: none`.
       StopConditions:
-        - Source: none
+        - Source: 'aws:cloudwatch:alarm'
+          Value: !GetAtt ApiGateway5xxAlarm.Arn
+      LogConfiguration:
+        LogSchemaVersion: 2
+        CloudWatchLogsConfiguration:
+          LogGroupArn: !GetAtt FisExperimentLogGroup.Arn
+      # AWS::FIS::ExperimentTemplate Tags is a key/value MAP (not a list)
       Tags:
-        - Key: Name
-          Value: DENY-API-LAMBDA
-        - Key: FaultType
-          Value: AccessDenial
-        - Key: Service
-          Value: Lambda
+        Name: DENY-API-LAMBDA
+        FaultType: AccessDenial
+        Service: Lambda
 
   # IAM Role for SSM Automation
   SsmAutomationRole:
@@ -214,13 +237,23 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
+              # Least privilege: may ONLY attach/detach the FIS deny policy, and
+              # ONLY on the target application role. Never 'Resource: *' for
+              # iam:AttachRolePolicy (would allow attaching AdministratorAccess
+              # to any role = privilege escalation).
               - Effect: Allow
                 Action:
                   - 'iam:AttachRolePolicy'
                   - 'iam:DetachRolePolicy'
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${TargetApplicationRoleName}'
+                Condition:
+                  ArnEquals:
+                    'iam:PolicyARN': !Ref LambdaDenyPolicy
+              - Effect: Allow
+                Action:
                   - 'iam:GetRole'
                   - 'iam:ListAttachedRolePolicies'
-                Resource: '*'
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${TargetApplicationRoleName}'
 
   # IAM Role for FIS Experiment Execution
   FisExperimentRole:
@@ -233,8 +266,8 @@ Resources:
             Principal:
               Service: fis.amazonaws.com
             Action: 'sts:AssumeRole'
-      ManagedPolicyArns:
-        - 'arn:aws:iam::aws:policy/CloudWatchLogsFullAccess'
+      # No CloudWatchLogsFullAccess and no 'Resource: *' for automation:
+      # the role may only start THIS document and pass THIS automation role.
       Policies:
         - PolicyName: FISExperimentExecution
           PolicyDocument:
@@ -243,11 +276,41 @@ Resources:
               - Effect: Allow
                 Action:
                   - 'ssm:StartAutomationExecution'
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-definition/${IamPolicyInjectionDocument}:*'
+              - Effect: Allow
+                Action:
                   - 'ssm:GetAutomationExecution'
                   - 'ssm:StopAutomationExecution'
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*'
+              - Effect: Allow
+                Action: 'iam:PassRole'
+                Resource: !GetAtt SsmAutomationRole.Arn
+                Condition:
+                  StringEquals:
+                    'iam:PassedToService': 'ssm.amazonaws.com'
+              # Experiment logging: write only to the experiment's log group.
+              - Effect: Allow
+                Action:
+                  - 'logs:CreateLogStream'
+                  - 'logs:PutLogEvents'
+                Resource: !Sub '${FisExperimentLogGroup.Arn}'
+              # Log-delivery setup APIs do not support resource-level permissions.
+              - Effect: Allow
+                Action:
+                  - 'logs:CreateLogDelivery'
+                  - 'logs:PutResourcePolicy'
+                  - 'logs:DescribeResourcePolicies'
+                  - 'logs:DescribeLogGroups'
                 Resource: '*'
 
-  # CloudWatch Alarm for experiment validation
+  # Dedicated log group for FIS experiment logs
+  FisExperimentLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: '/aws/fis/deny-api-lambda'
+      RetentionInDays: 90
+
+  # CloudWatch Alarm for experiment validation (also the FIS stop condition)
   ApiGateway5xxAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -255,6 +318,11 @@ Resources:
       AlarmDescription: 'Detect API Gateway errors during chaos experiment'
       MetricName: 5XXError
       Namespace: AWS/ApiGateway
+      # Without the ApiName dimension the metric has no data points and the
+      # alarm (= FIS stop condition) would never fire.
+      Dimensions:
+        - Name: ApiName
+          Value: !Ref ApiName
       Statistic: Sum
       Period: 60
       EvaluationPeriods: 1
@@ -295,7 +363,10 @@ import json
 import time
 from datetime import datetime, timedelta
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Dict, List, Optional
+
+EXPERIMENT_TIMEOUT_SECONDS = 15 * 60   # FIS maxDuration (8 min) + margin
+EVIDENCE_RETENTION_YEARS = 3
 
 @dataclass
 class ExperimentResult:
@@ -306,14 +377,23 @@ class ExperimentResult:
     end_time: datetime
     status: str
     rto_achieved: bool
-    rpo_achieved: bool
+    rpo_achieved: Optional[bool]   # None = not measured (never assume compliance)
     recovery_time_seconds: float
     evidence_artifacts: List[str]
 
 class ChaosExperimentExecutor:
     """Execute and validate AWS FIS chaos experiments"""
     
-    def __init__(self, region: str = 'eu-west-1'):
+    def __init__(self, api_name: str, function_name: str,
+                 ssm_document_name: str = 'FIS-IAM-Policy-Attach-Detach',
+                 evidence_bucket: str = 'hack23-dr-evidence',
+                 region: str = 'eu-west-1'):
+        # Metrics MUST be queried with dimensions; without them CloudWatch
+        # returns no data points and every health check would "pass".
+        self.api_name = api_name
+        self.function_name = function_name
+        self.ssm_document_name = ssm_document_name
+        self.evidence_bucket = evidence_bucket  # MUST have Object Lock enabled
         self.fis = boto3.client('fis', region_name=region)
         self.ssm = boto3.client('ssm', region_name=region)
         self.cloudwatch = boto3.client('cloudwatch', region_name=region)
@@ -348,7 +428,7 @@ class ChaosExperimentExecutor:
         recovery_time = (end_time - start_time).total_seconds()
         
         # Collect evidence artifacts
-        evidence = self._collect_evidence(experiment_id)
+        evidence = self._collect_evidence(experiment_id, start_time)
         
         result = ExperimentResult(
             experiment_id=experiment_id,
@@ -357,7 +437,8 @@ class ChaosExperimentExecutor:
             end_time=end_time,
             status=experiment_status,
             rto_achieved=recovery_time <= 300,  # 5-minute RTO target
-            rpo_achieved=recovery_metrics['data_loss_seconds'] <= 60,  # 1-minute RPO
+            rpo_achieved=(None if recovery_metrics['data_loss_seconds'] is None
+                          else recovery_metrics['data_loss_seconds'] <= 60),  # 1-minute RPO
             recovery_time_seconds=recovery_time,
             evidence_artifacts=evidence
         )
@@ -368,17 +449,23 @@ class ChaosExperimentExecutor:
         return result
     
     def _monitor_experiment(self, experiment_id: str) -> str:
-        """Monitor FIS experiment execution"""
-        while True:
+        """Monitor FIS experiment execution (bounded wait, fail safe)"""
+        deadline = time.monotonic() + EXPERIMENT_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
             response = self.fis.get_experiment(id=experiment_id)
             status = response['experiment']['state']['status']
             
             print(f"⏳ Experiment status: {status}")
             
-            if status in ['completed', 'stopped', 'failed']:
+            if status in ['completed', 'stopped', 'failed', 'cancelled']:
                 return status
             
             time.sleep(10)
+        
+        # Never leave a fault injected: stop the experiment (FIS cancels the
+        # SSM automation, whose onCancel step detaches the deny policy).
+        self.fis.stop_experiment(id=experiment_id)
+        return 'timed-out-stopped'
     
     def _validate_recovery(self, experiment_id: str) -> Dict[str, any]:
         """Validate system recovery after chaos experiment"""
@@ -408,6 +495,7 @@ class ChaosExperimentExecutor:
         response = self.cloudwatch.get_metric_statistics(
             Namespace='AWS/ApiGateway',
             MetricName='5XXError',
+            Dimensions=[{'Name': 'ApiName', 'Value': self.api_name}],
             StartTime=datetime.utcnow() - timedelta(minutes=5),
             EndTime=datetime.utcnow(),
             Period=300,
@@ -423,6 +511,7 @@ class ChaosExperimentExecutor:
         response = self.cloudwatch.get_metric_statistics(
             Namespace='AWS/Lambda',
             MetricName='Errors',
+            Dimensions=[{'Name': 'FunctionName', 'Value': self.function_name}],
             StartTime=datetime.utcnow() - timedelta(minutes=5),
             EndTime=datetime.utcnow(),
             Period=300,
@@ -432,17 +521,20 @@ class ChaosExperimentExecutor:
         error_count = sum(dp['Sum'] for dp in response['Datapoints'])
         return error_count < 5
     
-    def _check_database_health(self) -> bool:
+    def _check_database_health(self) -> Optional[bool]:
         """Verify database connectivity and consistency"""
-        # Implementation would check DynamoDB or RDS health
-        return True  # Placeholder
+        # Implement for your data store (e.g. DescribeTable status == ACTIVE).
+        # Until implemented, report "not measured" — never a fake success,
+        # because these results are stored as audit evidence.
+        return None
     
-    def _measure_data_loss(self) -> float:
+    def _measure_data_loss(self) -> Optional[float]:
         """Measure RPO compliance (data loss in seconds)"""
-        # Implementation would compare backup timestamps
-        return 0  # Placeholder - no data loss
+        # Implement by comparing the latest restorable time / last replicated
+        # write with the failure time. None = not measured.
+        return None
     
-    def _collect_evidence(self, experiment_id: str) -> List[str]:
+    def _collect_evidence(self, experiment_id: str, start_time: datetime) -> List[str]:
         """Collect evidence artifacts for audit trail"""
         evidence = []
         
@@ -451,9 +543,13 @@ class ChaosExperimentExecutor:
         evidence.append(fis_logs)
         
         # SSM automation execution logs
+        # FIS does not tag automation executions with the experiment ID, and
+        # 'Tag:...' is not a valid filter key: filter by document + start time.
         ssm_executions = self.ssm.list_automation_executions(
             Filters=[
-                {'Key': 'Tag:ExperimentId', 'Values': [experiment_id]}
+                {'Key': 'DocumentNamePrefix', 'Values': [self.ssm_document_name]},
+                {'Key': 'StartTimeAfter',
+                 'Values': [(start_time - timedelta(minutes=1)).strftime('%Y-%m-%dT%H:%M:%SZ')]}
             ]
         )
         for execution in ssm_executions['AutomationExecutions']:
@@ -467,11 +563,14 @@ class ChaosExperimentExecutor:
         return evidence
     
     def _store_experiment_results(self, result: ExperimentResult):
-        """Store experiment results in immutable storage"""
+        """Store experiment results as tamper-proof (WORM) evidence"""
         results_key = f'chaos-experiments/{result.start_time.strftime("%Y-%m")}/{result.experiment_id}.json'
+        retain_until = datetime.utcnow() + timedelta(days=365 * EVIDENCE_RETENTION_YEARS)
         
+        # Immutability comes from S3 Object Lock (bucket created with Object
+        # Lock enabled), NOT from the storage class.
         self.s3.put_object(
-            Bucket='hack23-dr-evidence',
+            Bucket=self.evidence_bucket,
             Key=results_key,
             Body=json.dumps({
                 'experiment_id': result.experiment_id,
@@ -486,14 +585,21 @@ class ChaosExperimentExecutor:
             }, indent=2),
             ContentType='application/json',
             StorageClass='GLACIER_IR',
-            Tagging='ComplianceEvidence=true&RetentionYears=3'
+            ServerSideEncryption='aws:kms',
+            ObjectLockMode='COMPLIANCE',
+            ObjectLockRetainUntilDate=retain_until,
+            ChecksumAlgorithm='SHA256',
+            Tagging=f'ComplianceEvidence=true&RetentionYears={EVIDENCE_RETENTION_YEARS}'
         )
         
-        print(f"✅ Experiment results stored: s3://hack23-dr-evidence/{results_key}")
+        print(f"✅ Experiment results stored: s3://{self.evidence_bucket}/{results_key}")
 
 # Example usage
 if __name__ == '__main__':
-    executor = ChaosExperimentExecutor()
+    executor = ChaosExperimentExecutor(
+        api_name='hack23-api',              # CloudWatch ApiName dimension
+        function_name='hack23-api-handler'  # Lambda behind the API
+    )
     
     # Execute Lambda access denial experiment
     result = executor.execute_chaos_experiment(
@@ -505,7 +611,8 @@ if __name__ == '__main__':
     print(f"  Status: {result.status}")
     print(f"  Recovery Time: {result.recovery_time_seconds:.2f}s")
     print(f"  RTO Achieved: {'✅' if result.rto_achieved else '❌'}")
-    print(f"  RPO Achieved: {'✅' if result.rpo_achieved else '❌'}")
+    rpo_label = '⚪ not measured' if result.rpo_achieved is None else ('✅' if result.rpo_achieved else '❌')
+    print(f"  RPO Achieved: {rpo_label}")
     print(f"  Evidence Artifacts: {len(result.evidence_artifacts)}")
 ```
 
@@ -518,6 +625,30 @@ if __name__ == '__main__':
 # cloudformation/resilience-hub-policy.yaml
 AWSTemplateFormatVersion: '2010-09-09'
 Description: 'AWS Resilience Hub Mission Critical Policy'
+
+# The regional application stacks are deployed SEPARATELY in each region
+# (e.g. by the CI pipeline, from versioned templates in this repository).
+# A nested AWS::CloudFormation::Stack always deploys in the PARENT's region,
+# so it cannot create the Frankfurt stack from an Ireland parent stack.
+Parameters:
+  IrelandStackArn:
+    Type: String
+    AllowedPattern: '^arn:aws:cloudformation:eu-west-1:\d{12}:stack/.+$'
+  FrankfurtStackArn:
+    Type: String
+    AllowedPattern: '^arn:aws:cloudformation:eu-central-1:\d{12}:stack/.+$'
+  IrelandApiDomainName:
+    Type: String
+    Description: 'Regional API Gateway custom domain target (RegionalDomainName) in eu-west-1'
+  IrelandApiHostedZoneId:
+    Type: String
+    Description: 'Regional API Gateway hosted zone ID (RegionalHostedZoneId) in eu-west-1'
+  FrankfurtApiDomainName:
+    Type: String
+    Description: 'Regional API Gateway custom domain target (RegionalDomainName) in eu-central-1'
+  FrankfurtApiHostedZoneId:
+    Type: String
+    Description: 'Regional API Gateway hosted zone ID (RegionalHostedZoneId) in eu-central-1'
 
 Resources:
   # Mission Critical Resilience Policy
@@ -541,11 +672,9 @@ Resources:
         Region:
           RpoInSecs: 5      # Cross-region minimal lag
           RtoInSecs: 3600   # 1-hour regional failover
-      Tags:
-        - Key: Tier
-          Value: MissionCritical
-        - Key: Owner
-          Value: CTO
+      Tags:            # ResilienceHub Tags is a key/value MAP
+        Tier: MissionCritical
+        Owner: CTO
 
   # Resilience Hub Application Definition
   MultiRegionLambdaApp:
@@ -557,6 +686,7 @@ Resources:
       ResiliencyPolicyArn: !Ref MissionCriticalPolicy
       AppTemplateBody: |
         {
+          "version": 2.0,
           "resources": [
             {
               "logicalResourceId": {
@@ -605,40 +735,20 @@ Resources:
         - LogicalStackName: 'IrelandStack'
           MappingType: CfnStack
           PhysicalResourceId:
-            Identifier: !Ref IrelandStack
+            Identifier: !Ref IrelandStackArn
             Type: Arn
             AwsRegion: eu-west-1
             AwsAccountId: !Ref AWS::AccountId
         - LogicalStackName: 'FrankfurtStack'
           MappingType: CfnStack
           PhysicalResourceId:
-            Identifier: !Ref FrankfurtStack
+            Identifier: !Ref FrankfurtStackArn
             Type: Arn
             AwsRegion: eu-central-1
             AwsAccountId: !Ref AWS::AccountId
       Tags:
-        - Key: Environment
-          Value: Production
-        - Key: Criticality
-          Value: MissionCritical
-
-  # Lambda Stack in eu-west-1 (Ireland)
-  IrelandStack:
-    Type: AWS::CloudFormation::Stack
-    Properties:
-      TemplateURL: 'https://s3.eu-west-1.amazonaws.com/hack23-templates/lambda-stack.yaml'
-      Parameters:
-        Region: eu-west-1
-        FunctionName: healthcheck-function-ireland
-
-  # Lambda Stack in eu-central-1 (Frankfurt)
-  FrankfurtStack:
-    Type: AWS::CloudFormation::Stack
-    Properties:
-      TemplateURL: 'https://s3.eu-central-1.amazonaws.com/hack23-templates/lambda-stack.yaml'
-      Parameters:
-        Region: eu-central-1
-        FunctionName: healthcheck-function-frankfurt
+        Environment: Production
+        Criticality: MissionCritical
 
   # Route 53 Health Check for Ireland
   IrelandHealthCheck:
@@ -688,16 +798,18 @@ Resources:
           Weight: 50
           HealthCheckId: !Ref IrelandHealthCheck
           AliasTarget:
-            HostedZoneId: !GetAtt IrelandStack.Outputs.ApiGatewayHostedZoneId
-            DNSName: !GetAtt IrelandStack.Outputs.ApiGatewayDomainName
+            HostedZoneId: !Ref IrelandApiHostedZoneId
+            DNSName: !Ref IrelandApiDomainName
+            EvaluateTargetHealth: true
         - Name: 'api.hack23.com.'
           Type: A
           SetIdentifier: 'api-frankfurt'
           Weight: 50
           HealthCheckId: !Ref FrankfurtHealthCheck
           AliasTarget:
-            HostedZoneId: !GetAtt FrankfurtStack.Outputs.ApiGatewayHostedZoneId
-            DNSName: !GetAtt FrankfurtStack.Outputs.ApiGatewayDomainName
+            HostedZoneId: !Ref FrankfurtApiHostedZoneId
+            DNSName: !Ref FrankfurtApiDomainName
+            EvaluateTargetHealth: true
 
 Outputs:
   ResiliencyPolicyArn:
@@ -731,12 +843,22 @@ Outputs:
 AWSTemplateFormatVersion: '2010-09-09'
 Description: 'DynamoDB PITR Recovery with FIS + SSM Automation'
 
+Parameters:
+  RecoveryPointDateTime:
+    Type: String
+    # Must be within the table's PITR window (EarliestRestorableDateTime ..
+    # LatestRestorableDateTime, max 35 days).
+    AllowedPattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+    Description: 'Point in time to restore (UTC, ISO 8601, e.g. 2026-12-24T10:00:00Z)'
+
 Resources:
   # FIS Experiment Template for PITR Recovery
   DynamoDBPitrRecoveryTemplate:
     Type: AWS::FIS::ExperimentTemplate
     Properties:
       Description: 'Validate DynamoDB PITR recovery capability'
+      # SSM automation actions have no FIS targets, but the property is required
+      Targets: {}
       Actions:
         RestoreTablePITR:
           ActionId: 'aws:ssm:start-automation-execution'
@@ -748,18 +870,23 @@ Resources:
                 "DynamoDBTableSourceName": "hack23-global-table",
                 "DynamoDBTableTargetName": "hack23-global-table-pitr-test",
                 "RecoveryPointDateTime": "${RecoveryPointDateTime}",
-                "CopyAllProperties": true,
+                "CopyAllProperties": false,
                 "AutomationAssumeRole": "${DynamoDBRecoveryRole.Arn}"
               }
             maxDuration: 'PT30M'
+      # CopyAllProperties=false: the restore only needs the permissions granted
+      # to DynamoDBRecoveryRole below. Setting it to true makes the SOP also copy
+      # TTL, autoscaling, alarms, streams and tags, which requires extra
+      # permissions: check the document's required permissions
+      # (`aws ssm describe-document --name <doc>`) before enabling it.
       RoleArn: !GetAtt FisExperimentRole.Arn
+      # MANDATORY guardrail: stop if the production table shows impact.
       StopConditions:
-        - Source: none
-      Tags:
-        - Key: TestType
-          Value: PITR-Recovery
-        - Key: Service
-          Value: DynamoDB
+        - Source: 'aws:cloudwatch:alarm'
+          Value: !GetAtt ProductionTableThrottleAlarm.Arn
+      Tags:            # AWS::FIS::ExperimentTemplate Tags is a key/value MAP
+        TestType: PITR-Recovery
+        Service: DynamoDB
 
   # IAM Role for DynamoDB Recovery SSM Automation
   DynamoDBRecoveryRole:
@@ -778,18 +905,28 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
+              # Source (production) table: read/restore only. No DeleteTable,
+              # UpdateTable or UpdateContinuousBackups (could destroy data or
+              # disable PITR = anti-recovery).
               - Effect: Allow
                 Action:
                   - 'dynamodb:RestoreTableToPointInTime'
                   - 'dynamodb:DescribeTable'
-                  - 'dynamodb:CreateTable'
-                  - 'dynamodb:DeleteTable'
-                  - 'dynamodb:UpdateTable'
                   - 'dynamodb:DescribeContinuousBackups'
-                  - 'dynamodb:UpdateContinuousBackups'
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/hack23-global-table'
+              # Restore target: only tables with the -pitr-test suffix.
+              - Effect: Allow
+                Action:
+                  - 'dynamodb:DescribeTable'
+                  - 'dynamodb:DeleteTable'
                   - 'dynamodb:Scan'
                   - 'dynamodb:Query'
-                Resource: '*'
+                  - 'dynamodb:GetItem'
+                  - 'dynamodb:PutItem'
+                  - 'dynamodb:UpdateItem'
+                  - 'dynamodb:DeleteItem'
+                  - 'dynamodb:BatchWriteItem'
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/*-pitr-test'
 
   # IAM Role for FIS Experiment
   FisExperimentRole:
@@ -808,12 +945,43 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
+              # Only the AWS-owned PITR restore document, never 'Resource: *'
               - Effect: Allow
                 Action:
                   - 'ssm:StartAutomationExecution'
+                # AWS-owned document: account segment is not this account
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:*:automation-definition/AWSResilienceHub-RestoreDynamoDBTableToPointInTimeSOP_2020-04-01:*'
+              - Effect: Allow
+                Action:
                   - 'ssm:GetAutomationExecution'
                   - 'ssm:StopAutomationExecution'
-                Resource: '*'
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*'
+              # May pass ONLY the recovery role, and only to SSM
+              - Effect: Allow
+                Action: 'iam:PassRole'
+                Resource: !GetAtt DynamoDBRecoveryRole.Arn
+                Condition:
+                  StringEquals:
+                    'iam:PassedToService': 'ssm.amazonaws.com'
+
+  # Stop condition: production table read throttling (e.g. the validation
+  # scans or the restore start hurting live traffic)
+  ProductionTableThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: FIS-PITR-Production-Table-Throttling
+      AlarmDescription: 'Stop PITR recovery test if the production table is throttled'
+      Namespace: AWS/DynamoDB
+      MetricName: ReadThrottleEvents
+      Dimensions:
+        - Name: TableName
+          Value: hack23-global-table
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
 
   # Lambda function for post-recovery validation
   RecoveryValidationFunction:
@@ -823,7 +991,10 @@ Resources:
       Runtime: python3.11
       Handler: index.lambda_handler
       Role: !GetAtt RecoveryValidationRole.Arn
-      Timeout: 300
+      # Invoke AFTER the FIS experiment completes (e.g. from the executor
+      # script). Large restores can take longer than 15 min: in that case run
+      # the validation from Step Functions with a wait loop instead.
+      Timeout: 900
       Environment:
         Variables:
           SOURCE_TABLE: 'hack23-global-table'
@@ -832,26 +1003,46 @@ Resources:
         ZipFile: |
           import boto3
           import json
+          import os
           from decimal import Decimal
           
           dynamodb = boto3.resource('dynamodb')
+          TEST_SUFFIX = '-pitr-test'
           
           def lambda_handler(event, context):
               """Validate DynamoDB PITR recovery data integrity"""
               
-              source_table_name = event.get('source_table', 'hack23-global-table')
-              target_table_name = event.get('target_table', 'hack23-global-table-pitr-test')
+              # Table names come ONLY from deployment configuration, never from
+              # the invocation event (an event could otherwise point the
+              # cleanup step at the production table and delete it).
+              source_table_name = os.environ['SOURCE_TABLE']
+              target_table_name = os.environ['TARGET_TABLE']
+              if (target_table_name == source_table_name
+                      or not target_table_name.endswith(TEST_SUFFIX)):
+                  raise ValueError('Unsafe configuration: target must be a distinct *-pitr-test table')
+              
+              # The restored table must be ACTIVE before it can be read
+              dynamodb.meta.client.get_waiter('table_exists').wait(
+                  TableName=target_table_name,
+                  WaiterConfig={'Delay': 20, 'MaxAttempts': 40}
+              )
               
               source_table = dynamodb.Table(source_table_name)
               target_table = dynamodb.Table(target_table_name)
               
-              # Scan both tables for item count comparison
-              source_count = source_table.scan(Select='COUNT')['Count']
-              target_count = target_table.scan(Select='COUNT')['Count']
+              # Paginated counts: a single scan page stops at 1 MB, so
+              # Select='COUNT' without pagination under-counts large tables.
+              # (A full scan consumes read capacity on production: run off-peak;
+              # the FIS stop condition watches for throttling.)
+              source_count = count_items(source_table)
+              target_count = count_items(target_table)
               
-              # Allow 5% variance due to timing
-              count_variance = abs(source_count - target_count) / source_count
-              integrity_check = count_variance <= 0.05
+              # Allow 5% variance due to timing; an empty source cannot be validated
+              if source_count == 0:
+                  count_variance = 0.0 if target_count == 0 else 1.0
+              else:
+                  count_variance = abs(source_count - target_count) / source_count
+              integrity_check = source_count > 0 and count_variance <= 0.05
               
               # Sample data integrity check
               source_sample = source_table.scan(Limit=100)['Items']
@@ -867,17 +1058,33 @@ Resources:
                   'target_item_count': target_count,
                   'count_variance_percent': round(count_variance * 100, 2),
                   'integrity_check_passed': integrity_check and sample_integrity,
-                  'rpo_compliant': True  # PITR guarantees RPO
+                  # Restore point is chosen by the operator; RPO is evidenced by
+                  # the restore succeeding at RecoveryPointDateTime, not assumed.
+                  'restore_validated': integrity_check and sample_integrity
               }
               
               print(json.dumps(result, indent=2, default=decimal_default))
               
-              # Cleanup test table after validation
+              # Cleanup test table after validation (re-checked right before the
+              # destructive call; IAM also limits DeleteTable to *-pitr-test)
               if integrity_check and sample_integrity:
+                  if not target_table.name.endswith(TEST_SUFFIX) or target_table.name == source_table_name:
+                      raise ValueError('Refusing to delete a non-test table')
                   target_table.delete()
                   result['test_table_cleaned_up'] = True
               
               return result
+          
+          def count_items(table):
+              """Count items across all scan pages"""
+              total = 0
+              kwargs = {'Select': 'COUNT'}
+              while True:
+                  page = table.scan(**kwargs)
+                  total += page['Count']
+                  if 'LastEvaluatedKey' not in page:
+                      return total
+                  kwargs['ExclusiveStartKey'] = page['LastEvaluatedKey']
           
           def decimal_default(obj):
               """JSON serializer for Decimal types"""
@@ -902,13 +1109,21 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
+              # Read-only on the production table
+              - Effect: Allow
+                Action:
+                  - 'dynamodb:Scan'
+                  - 'dynamodb:Query'
+                  - 'dynamodb:DescribeTable'
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/hack23-global-table'
+              # DeleteTable ONLY on restore-test tables
               - Effect: Allow
                 Action:
                   - 'dynamodb:Scan'
                   - 'dynamodb:Query'
                   - 'dynamodb:DescribeTable'
                   - 'dynamodb:DeleteTable'
-                Resource: '*'
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/*-pitr-test'
 
 Outputs:
   FisRecoveryTemplateId:
@@ -923,21 +1138,21 @@ Outputs:
 ## Related ISMS Policies
 
 ### Core Disaster Recovery Framework
-- [🆘 Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Disaster_Recovery_Plan.md) — Complete AWS-native technical recovery strategy
-- [🏷️ Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md) — RTO/RPO requirements and recovery prioritization
+- [🆘 Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Disaster_Recovery_Plan.md) — Complete AWS-native technical recovery strategy
+- [🏷 Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md) — RTO/RPO requirements and recovery prioritization
 
 ### Business Continuity Integration
-- [🏢 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md) — Operational continuity and work area recovery
-- [💾 Backup Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Backup_Recovery_Policy.md) — Data protection and backup validation
+- [🏢 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md) — Operational continuity and work area recovery
+- [💾 Backup Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Backup_Recovery_Policy.md) — Data protection and backup validation
 
 ### Technical Implementation
-- [💻 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md) — Infrastructure inventory and dependencies
-- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Plan.md) — Crisis management and emergency response
-- [🌐 Network Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Network_Security_Policy.md) — Network recovery and security restoration
+- [💻 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md) — Infrastructure inventory and dependencies
+- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md) — Crisis management and emergency response
+- [🌐 Network Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Network_Security_Policy.md) — Network recovery and security restoration
 
 ### Governance and Compliance
-- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md) — Overall security governance
-- [📊 Security Metrics](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Security_Metrics.md) — Recovery performance measurement
+- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md) — Overall security governance
+- [📊 Security Metrics](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Security_Metrics.md) — Recovery performance measurement
 
 ## Compliance Mapping
 
