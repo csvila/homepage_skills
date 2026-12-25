@@ -1,7 +1,8 @@
 ---
+name: asset-management
+description: IT asset inventory, classification, and lifecycle management with AST-<TYPE>-<16 hex> identifiers, AWS-automated discovery, and approval-gated retirement
 license: Apache-2.0
 skill_category: governance
-skill_name: asset-management
 difficulty: intermediate
 tags: [asset-management, asset-register, asset-lifecycle, classification, inventory, cmdb]
 related_policies:
@@ -23,7 +24,7 @@ compliance_frameworks:
 
 This skill defines **systematic IT asset management** for maintaining accurate inventories, classifying assets by criticality, tracking lifecycle stages, and ensuring security controls align with asset value. Asset management provides the foundation for risk assessment, change management, and incident response by establishing a definitive record of all IT resources.
 
-Based on the [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md) from Hack23 AB's ISMS framework, this skill demonstrates how **automated asset discovery and tracking directly enables security control optimization and compliance reporting**—serving as competitive advantage for cybersecurity consulting methodologies.
+Based on the [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md) from Hack23 AB's ISMS framework, this skill demonstrates how **automated asset discovery and tracking directly enables security control optimization and compliance reporting**—serving as competitive advantage for cybersecurity consulting methodologies.
 
 ## Rules (Asset Management MUST/MUST NOT)
 
@@ -33,7 +34,7 @@ Based on the [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/As
 - **MUST maintain comprehensive asset inventory** including:
   - 💻 **Hardware Assets**: Servers, workstations, network devices, mobile devices
   - 💾 **Software Assets**: Applications, operating systems, databases, SaaS subscriptions
-  - ☁️ **Cloud Resources**: IaaS/PaaS instances, storage, network resources
+  - ☁ **Cloud Resources**: IaaS/PaaS instances, storage, network resources
   - 📊 **Data Assets**: Databases, file repositories, backups, data lakes
   - 👥 **Information Assets**: Documents, intellectual property, customer data
   - 🌐 **External Services**: Third-party APIs, managed services, vendors
@@ -47,26 +48,26 @@ Based on the [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/As
 
 #### Asset Metadata
 - **MUST document for each asset**:
-  - 🆔 Unique asset identifier (e.g., `AST-HW-001`)
+  - 🆔 Unique asset identifier (format `AST-<TYPE>-<16 uppercase hex chars>`, e.g., `AST-HW-9082F25FA948DF2C`; validated with `^AST-[A-Z0-9]{2,4}-[0-9A-F]{16}$`)
   - 📝 Asset name and description
-  - 🏷️ Classification level and data sensitivity
+  - 🏷 Classification level and data sensitivity
   - 👥 Asset owner and custodian
   - 📍 Physical/logical location
   - 💰 Financial value and depreciation
   - 📅 Acquisition date and lifecycle stage
   - 🔧 Configuration baseline
-  - 🛡️ Applied security controls
+  - 🛡 Applied security controls
   - 📋 Dependencies and relationships
 
 #### Lifecycle Management
 - **MUST track assets through lifecycle stages**:
   - 🆕 **Requisition**: Approval and procurement
   - 📦 **Acquisition**: Receipt and initial configuration
-  - ⚙️ **Deployment**: Production rollout with security hardening
+  - ⚙ **Deployment**: Production rollout with security hardening
   - 🔄 **Operations**: Active use with monitoring and maintenance
   - 🔧 **Maintenance**: Updates, patches, and support
   - 📤 **Retirement**: Secure decommissioning and data disposal
-  - 🗑️ **Disposal**: Physical destruction or secure transfer
+  - 🗑 **Disposal**: Physical destruction or secure transfer
 
 #### Discovery and Updates
 - **MUST maintain current inventory** through:
@@ -74,9 +75,9 @@ Based on the [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/As
   - 📊 CMDB integration with configuration management
   - 🔄 Change management process updates
   - 🧾 Procurement system integration
-  - 👁️ Quarterly manual verification and reconciliation
+  - 👁 Quarterly manual verification and reconciliation
 
-### ⚠️ MUST NOT: Prohibited Asset Management Practices
+### ⚠ MUST NOT: Prohibited Asset Management Practices
 
 #### Untracked Assets
 - **MUST NOT allow assets outside inventory**:
@@ -107,10 +108,10 @@ Based on the [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/As
 
 **Asset Register Entry Template**:
 ```markdown
-## Asset Record: AST-SRV-0042
+## Asset Record: AST-SRV-FC06110DB14FE705
 
 ### Basic Information
-**Asset ID**: AST-SRV-0042
+**Asset ID**: AST-SRV-FC06110DB14FE705
 **Asset Type**: Hardware - Server
 **Asset Name**: Production PostgreSQL Database (Primary)
 **Description**: Primary database server for web application backend
@@ -188,16 +189,16 @@ Based on the [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/As
 
 ### Dependencies
 **Upstream Dependencies** (assets this depends on):
-- VPC: vpc-prod-01 (AST-NET-001)
-- KMS Key: alias/rds-encryption (AST-KEY-005)
-- Security Group: sg-prod-db (AST-SG-010)
-- IAM Role: rds-monitoring-role (AST-IAM-025)
+- VPC: vpc-prod-01 (AST-NET-760FBA027058AC4C)
+- KMS Key: alias/rds-encryption (AST-KEY-6FC3DB9339BFF973)
+- Security Group: sg-prod-db (AST-SG-82B78B1D83D55AC3)
+- IAM Role: rds-monitoring-role (AST-IAM-6D882EEE510482BB)
 
 **Downstream Dependencies** (assets that depend on this):
-- Application Servers: AST-SRV-0050 through AST-SRV-0055
-- Backup System: AST-SRV-0100
-- Monitoring System: AST-SRV-0200
-- Reporting Service: AST-SRV-0300
+- Application Servers (6): AST-SRV-B561FE2F2B373393, AST-SRV-F7BFB684A7020455, AST-SRV-4AD8ECFBC3456D71, AST-SRV-50E4CAD44E9955C5, AST-SRV-E1FEEB239EBC3842, AST-SRV-262F037E3371C94C
+- Backup System: AST-SRV-58C005689FDCC2F3
+- Monitoring System: AST-SRV-9194EA6DFF32F40F
+- Reporting Service: AST-SRV-CF4A2BA52FBEF61E
 
 ### Compliance & Audit
 **Compliance Frameworks**:
@@ -232,9 +233,9 @@ Based on the [Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/As
 - Replication lag >30s → Warning
 
 ### Related Documentation
-- [Asset Register Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md)
-- [Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Classification_Policy.md)
-- [Backup and Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Backup_and_Recovery_Policy.md)
+- [Asset Register Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md)
+- [Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Data_Classification_Policy.md)
+- [Backup and Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Backup_Recovery_Policy.md)
 - Technical Documentation: docs/infrastructure/database-architecture.md
 - Disaster Recovery Plan: docs/disaster-recovery/database-dr.md
 ```
@@ -329,7 +330,7 @@ def create_asset_register_table():
 
 # Example asset entry
 asset_entry_example = {
-    'asset_id': 'AST-SRV-0042',
+    'asset_id': 'AST-SRV-FC06110DB14FE705',
     'version': 3,  # Incremented on each update
     'asset_type': 'hardware-server',
     'asset_name': 'Production PostgreSQL Database (Primary)',
@@ -386,14 +387,14 @@ asset_entry_example = {
     
     # Dependencies
     'upstream_dependencies': [
-        'AST-NET-001',  # VPC
-        'AST-KEY-005',  # KMS Key
-        'AST-SG-010'    # Security Group
+        'AST-NET-760FBA027058AC4C',  # VPC
+        'AST-KEY-6FC3DB9339BFF973',  # KMS Key
+        'AST-SG-82B78B1D83D55AC3'    # Security Group
     ],
     'downstream_dependencies': [
-        'AST-SRV-0050',  # App Server 1
-        'AST-SRV-0051',  # App Server 2
-        'AST-SRV-0100'   # Backup System
+        'AST-SRV-B561FE2F2B373393',  # App Server 1
+        'AST-SRV-F7BFB684A7020455',  # App Server 2
+        'AST-SRV-58C005689FDCC2F3'   # Backup System
     ],
     
     # Compliance
@@ -420,9 +421,20 @@ asset_entry_example = {
 ```python
 # lambda_asset_discovery.py - Automated AWS asset discovery
 import boto3
+import hashlib
 import json
+import logging
 from datetime import datetime
 from typing import Dict, List
+from botocore.exceptions import ClientError
+
+logger = logging.getLogger(__name__)
+
+# The 'Classification' tag is editable by anyone with tagging rights, so it is
+# untrusted input: accept only these values (also enforce them with an AWS
+# Organizations Tag Policy and an SCP restricting who may change the tag).
+CLASSIFICATION_RANK = {'low': 1, 'medium': 2, 'high': 3, 'critical': 4}
+UNVERIFIED_CLASSIFICATION = 'high'  # fail safe for missing/invalid tags
 
 def lambda_handler(event, context):
     """
@@ -489,8 +501,12 @@ def transform_config_to_asset(config_item: Dict) -> Dict:
     # Generate asset ID
     asset_id = generate_asset_id(resource_type, resource_id)
     
-    # Determine classification from tags
-    classification = tags.get('Classification', 'medium').lower()
+    # Determine classification from tags - validate against the allowlist;
+    # missing/invalid values fail safe and are flagged for owner review
+    raw_classification = str(tags.get('Classification', '')).strip().lower()
+    classification_review_required = raw_classification not in CLASSIFICATION_RANK
+    classification = (UNVERIFIED_CLASSIFICATION if classification_review_required
+                      else raw_classification)
     
     # Extract common attributes
     asset = {
@@ -501,6 +517,7 @@ def transform_config_to_asset(config_item: Dict) -> Dict:
         'cloud_resource_id': resource_id,
         'cloud_resource_type': resource_type,
         'classification': classification,
+        'classification_review_required': classification_review_required,
         'asset_owner': tags.get('Owner', 'unassigned'),
         'environment': tags.get('Environment', 'unknown'),
         'lifecycle_stage': 'operations',
@@ -526,23 +543,56 @@ def transform_config_to_asset(config_item: Dict) -> Dict:
 def sync_asset_to_register(table, asset: Dict):
     """Upsert asset to register with version control"""
     
-    # Check if asset exists
+    # Find the latest stored version of this asset (if any)
     try:
-        response = table.get_item(
-            Key={
-                'asset_id': asset['asset_id'],
-                'version': asset['version']
-            }
+        response = table.query(
+            KeyConditionExpression='asset_id = :aid',
+            ExpressionAttributeValues={':aid': asset['asset_id']},
+            ScanIndexForward=False,
+            Limit=1
         )
-        
-        if 'Item' in response:
-            # Asset exists, increment version
-            asset['version'] = response['Item']['version'] + 1
-    except:
-        pass  # Asset doesn't exist, use version 1
+    except ClientError as e:
+        # Never swallow errors silently: log and let the invocation fail/retry
+        logger.error('Asset register lookup failed for %s: %s',
+                     asset['asset_id'], e.response['Error']['Code'])
+        raise
     
-    # Write to DynamoDB
-    table.put_item(Item=asset)
+    if response.get('Items'):
+        previous = response['Items'][0]
+        # Asset exists, increment version
+        asset['version'] = int(previous['version']) + 1
+        
+        # Never downgrade classification based on a tag change alone:
+        # keep the registered level until an approved Change Management
+        # record lowers it, and flag the requested downgrade for review
+        prev_cls = previous.get('classification')
+        if (prev_cls in CLASSIFICATION_RANK and
+                CLASSIFICATION_RANK[asset['classification']] < CLASSIFICATION_RANK[prev_cls]):
+            logger.warning('Classification downgrade %s -> %s for %s blocked; '
+                           'requires approved change', prev_cls,
+                           asset['classification'], asset['asset_id'])
+            asset['requested_classification'] = asset['classification']
+            asset['classification'] = prev_cls
+            asset['classification_review_required'] = True
+            if 'rto_minutes' in asset:
+                asset['rto_minutes'] = 15 if prev_cls == 'critical' else 240
+                asset['rpo_minutes'] = 15 if prev_cls == 'critical' else 240
+    
+    # Write to DynamoDB; refuse to overwrite an existing version (detects
+    # ID collisions and concurrent writers instead of silently clobbering)
+    try:
+        table.put_item(
+            Item=asset,
+            ConditionExpression='attribute_not_exists(asset_id) AND attribute_not_exists(version)'
+        )
+    except ClientError as e:
+        if e.response['Error']['Code'] == 'ConditionalCheckFailedException':
+            logger.warning('Asset %s version %s already exists; not overwritten',
+                           asset['asset_id'], asset['version'])
+            return
+        logger.error('Asset register write failed for %s: %s',
+                     asset['asset_id'], e.response['Error']['Code'])
+        raise
     
     # Check for configuration drift
     check_configuration_drift(table, asset)
@@ -583,7 +633,7 @@ def alert_configuration_drift(asset: Dict, changes: List[str]):
     
     sns.publish(
         TopicArn='arn:aws:sns:eu-west-1:123456789012:ConfigurationDrift',
-        Subject=f'⚠️ Configuration Drift Detected: {asset["asset_id"]}',
+        Subject=f'⚠ Configuration Drift Detected: {asset["asset_id"]}',
         Message=json.dumps({
             'asset_id': asset['asset_id'],
             'asset_name': asset['asset_name'],
@@ -595,7 +645,7 @@ def alert_configuration_drift(asset: Dict, changes: List[str]):
     )
 
 def generate_asset_id(resource_type: str, resource_id: str) -> str:
-    """Generate standardized asset ID"""
+    """Generate standardized asset ID: AST-<TYPE>-<16 uppercase hex chars> (always 16)."""
     type_prefix = {
         'AWS::EC2::Instance': 'AST-SRV',
         'AWS::RDS::DBInstance': 'AST-DB',
@@ -605,9 +655,11 @@ def generate_asset_id(resource_type: str, resource_id: str) -> str:
     }
     
     prefix = type_prefix.get(resource_type, 'AST-UNK')
-    # Use hash of resource_id for consistent numbering
-    id_hash = hash(resource_id) % 10000
-    return f"{prefix}-{id_hash:04d}"
+    # Stable, collision-resistant ID: SHA-256 of type + resource_id.
+    # (Python's built-in hash() is randomized per process, and % 10000
+    # causes collisions that silently overwrite other assets.)
+    digest = hashlib.sha256(f"{resource_type}:{resource_id}".encode('utf-8')).hexdigest()
+    return f"{prefix}-{digest[:16].upper()}"
 
 def map_resource_type_to_asset_type(resource_type: str) -> str:
     """Map AWS resource type to asset type"""
@@ -711,7 +763,7 @@ def extract_compliance_from_tags(tags: Dict) -> List[str]:
         {
           "Variable": "$.backup.status",
           "StringEquals": "success",
-          "Next": "SecureDataWipe"
+          "Next": "RequestRetirementApproval"
         }
       ],
       "Default": "BackupFailed"
@@ -720,6 +772,42 @@ def extract_compliance_from_tags(tags: Dict) -> List[str]:
       "Type": "Fail",
       "Cause": "Final backup verification failed",
       "Error": "BackupFailed"
+    },
+    "RequestRetirementApproval": {
+      "Comment": "Human-in-the-loop: asset owner AND CISO must approve before any destructive step. The approval Lambda sends the task token; only an authenticated approval callback (SendTaskSuccess) resumes the workflow.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:eu-west-1:123456789012:function:RequestRetirementApproval",
+        "Payload": {
+          "taskToken.$": "$$.Task.Token",
+          "asset_id.$": "$.asset_id",
+          "resource_id.$": "$.resource_id",
+          "approvers": ["asset-owner", "ciso"]
+        }
+      },
+      "ResultPath": "$.approval",
+      "TimeoutSeconds": 604800,
+      "Catch": [
+        { "ErrorEquals": ["States.ALL"], "Next": "RetirementNotApproved" }
+      ],
+      "Next": "ApprovalDecision"
+    },
+    "ApprovalDecision": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.approval.decision",
+          "StringEquals": "approved",
+          "Next": "SecureDataWipe"
+        }
+      ],
+      "Default": "RetirementNotApproved"
+    },
+    "RetirementNotApproved": {
+      "Type": "Fail",
+      "Cause": "Retirement rejected or approval timed out; no data was wiped",
+      "Error": "RetirementNotApproved"
     },
     "SecureDataWipe": {
       "Type": "Task",
@@ -750,6 +838,11 @@ def extract_compliance_from_tags(tags: Dict) -> List[str]:
 # lambda_secure_data_wipe.py
 import boto3
 import json
+import re
+import time
+
+dynamodb = boto3.resource('dynamodb')
+asset_table = dynamodb.Table('AssetRegister')
 
 def lambda_handler(event, context):
     """
@@ -757,9 +850,25 @@ def lambda_handler(event, context):
     NIST SP 800-88 Rev. 1 compliant
     """
     
-    asset_id = event['asset_id']
-    resource_type = event['resource_type']
-    resource_id = event['resource_id']
+    asset_id = str(event.get('asset_id', ''))
+    # Asset IDs always have a 16-hex-character unique part (see generate_asset_id)
+    if not re.fullmatch(r'AST-[A-Z0-9]{2,4}-[0-9A-F]{16}', asset_id):
+        raise ValueError('Invalid asset_id format')
+    
+    # NEVER trust the event for what to destroy. Load the asset from the
+    # register and require an approved retirement for exactly this resource.
+    asset = asset_table.get_item(Key={'asset_id': asset_id}).get('Item')
+    if not asset:
+        raise ValueError(f'Unknown asset: {asset_id}')
+    if asset.get('lifecycle_status') != 'retirement-approved':
+        raise PermissionError(f'Asset {asset_id} is not approved for retirement')
+    if not asset.get('retirement_approved_by_owner') or not asset.get('retirement_approved_by_ciso'):
+        raise PermissionError(f'Asset {asset_id} lacks owner and CISO approval')
+    if asset.get('resource_id') != event.get('resource_id'):
+        raise PermissionError('resource_id does not match the asset register')
+    
+    resource_type = asset['resource_type']  # from the register, not the event
+    resource_id = asset['resource_id']
     
     if resource_type == 'AWS::RDS::DBInstance':
         # RDS database secure disposal
@@ -793,7 +902,13 @@ def secure_wipe_rds(db_instance_id: str) -> dict:
         ]
     )
     
-    # Delete database (skip final snapshot as we manually created it)
+    # Wait until the snapshot is AVAILABLE before deleting anything
+    rds.get_waiter('db_snapshot_available').wait(
+        DBSnapshotIdentifier=snapshot_id,
+        WaiterConfig={'Delay': 30, 'MaxAttempts': 120}
+    )
+    
+    # Delete database (skip final snapshot as we manually created it and verified it)
     rds.delete_db_instance(
         DBInstanceIdentifier=db_instance_id,
         SkipFinalSnapshot=True,
@@ -865,7 +980,7 @@ def secure_wipe_s3(bucket_name: str) -> dict:
 
 // Create database asset node
 CREATE (db:Asset {
-  asset_id: 'AST-SRV-0042',
+  asset_id: 'AST-SRV-FC06110DB14FE705',
   asset_type: 'database',
   asset_name: 'Production PostgreSQL',
   classification: 'critical',
@@ -874,14 +989,14 @@ CREATE (db:Asset {
 
 // Create application server nodes
 CREATE (app1:Asset {
-  asset_id: 'AST-SRV-0050',
+  asset_id: 'AST-SRV-B561FE2F2B373393',
   asset_type: 'application-server',
   asset_name: 'App Server 1',
   classification: 'high'
 })
 
 CREATE (app2:Asset {
-  asset_id: 'AST-SRV-0051',
+  asset_id: 'AST-SRV-F7BFB684A7020455',
   asset_type: 'application-server',
   asset_name: 'App Server 2',
   classification: 'high'
@@ -889,14 +1004,14 @@ CREATE (app2:Asset {
 
 // Create infrastructure dependencies
 CREATE (vpc:Asset {
-  asset_id: 'AST-NET-001',
+  asset_id: 'AST-NET-760FBA027058AC4C',
   asset_type: 'network',
   asset_name: 'Production VPC',
   classification: 'critical'
 })
 
 CREATE (kms:Asset {
-  asset_id: 'AST-KEY-005',
+  asset_id: 'AST-KEY-6FC3DB9339BFF973',
   asset_type: 'encryption-key',
   asset_name: 'RDS Encryption Key',
   classification: 'critical'
@@ -909,11 +1024,11 @@ CREATE (app1)-[:DEPENDS_ON {dependency_type: 'data'}]->(db)
 CREATE (app2)-[:DEPENDS_ON {dependency_type: 'data'}]->(db)
 
 // Query: Find all assets dependent on database
-MATCH (asset:Asset)-[:DEPENDS_ON*]->(db:Asset {asset_id: 'AST-SRV-0042'})
+MATCH (asset:Asset)-[:DEPENDS_ON*]->(db:Asset {asset_id: 'AST-SRV-FC06110DB14FE705'})
 RETURN asset.asset_id, asset.asset_name, asset.classification
 
 // Query: Calculate blast radius (assets affected if database fails)
-MATCH path=(asset:Asset)-[:DEPENDS_ON*]->(db:Asset {asset_id: 'AST-SRV-0042'})
+MATCH path=(asset:Asset)-[:DEPENDS_ON*]->(db:Asset {asset_id: 'AST-SRV-FC06110DB14FE705'})
 RETURN COUNT(DISTINCT asset) as affected_asset_count,
        COLLECT(DISTINCT asset.asset_id) as affected_assets
 
@@ -933,6 +1048,7 @@ LIMIT 1
 **Python Integration with Neo4j**:
 ```python
 # asset_dependency_analyzer.py
+import os
 from neo4j import GraphDatabase
 
 class AssetDependencyAnalyzer:
@@ -1014,18 +1130,20 @@ class AssetDependencyAnalyzer:
         return actions
 
 # Example usage
+# Credentials come from the environment / AWS Secrets Manager — never hard-code them.
+# Use an encrypted transport (neo4j+s:// or bolt+s://), never plain bolt://.
 analyzer = AssetDependencyAnalyzer(
-    uri="bolt://localhost:7687",
-    user="neo4j",
-    password="password"
+    uri=os.environ["NEO4J_URI"],          # e.g. "neo4j+s://graph.internal:7687"
+    user=os.environ["NEO4J_USER"],
+    password=os.environ["NEO4J_PASSWORD"]
 )
 
 # Calculate blast radius for database
-blast_radius = analyzer.calculate_blast_radius('AST-SRV-0042')
+blast_radius = analyzer.calculate_blast_radius('AST-SRV-FC06110DB14FE705')
 print(f"Blast Radius: {blast_radius}")
 
 # Check retirement feasibility
-retirement_check = analyzer.validate_retirement_feasibility('AST-SRV-0042')
+retirement_check = analyzer.validate_retirement_feasibility('AST-SRV-FC06110DB14FE705')
 print(f"Can Retire: {retirement_check['can_retire']}")
 
 analyzer.close()
@@ -1034,19 +1152,18 @@ analyzer.close()
 ## Related ISMS Policies
 
 ### Core Asset Management Framework
-- [💼 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md) — Complete asset inventory and classification procedures
-- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md) — Asset governance and accountability
-- [📊 Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Classification_Policy.md) — Information asset classification scheme
+- [💼 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md) — Complete asset inventory and classification procedures
+- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md) — Asset governance and accountability
+- [📊 Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Data_Classification_Policy.md) — Information asset classification scheme
 
 ### Operational Integration
-- [🔄 Change Management](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Change_Management.md) — Asset configuration control
-- [📋 Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Register.md) — Asset-based risk assessment
-- [📝 Acceptable Use Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Acceptable_Use_Policy.md) — Asset usage guidelines
+- [🔄 Change Management](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Change_Management.md) — Asset configuration control
+- [📋 Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Register.md) — Asset-based risk assessment
+- [📝 Acceptable Use Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Acceptable_Use_Policy.md) — Asset usage guidelines
 
 ### Lifecycle Management
-- [🔧 System Development Lifecycle Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/System_Development_Lifecycle_Policy.md) — Asset deployment procedures
-- [♻️ Backup and Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Backup_and_Recovery_Policy.md) — Asset backup requirements
-- [🗑️ Data Retention and Disposal Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Retention_and_Disposal_Policy.md) — Asset retirement and disposal
+- [🔧 System Development Lifecycle Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md) — Asset deployment procedures
+- [♻ Backup and Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Backup_Recovery_Policy.md) — Asset backup requirements
 
 ## Compliance Mapping
 

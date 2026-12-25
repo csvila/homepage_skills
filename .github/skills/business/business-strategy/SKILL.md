@@ -46,7 +46,7 @@ Guides strategic business development, market positioning, and revenue optimizat
 3. Value Communication
    - Quantify risk reduction in business terms
    - Show ROI of security investments
-   - Reference similar client successes (case studies)
+   - Reference similar client successes (case studies) - anonymized by default; name a client only with its written authorization
    - Demonstrate expertise through technical depth
 
 4. Partnership Approach
@@ -131,7 +131,8 @@ Guides strategic business development, market positioning, and revenue optimizat
    - Initial challenge/pain point
    - Solution implemented
    - Measurable outcomes
-   - Client testimonial
+   - Client testimonial (only with written client authorization on file)
+   - Anonymized by default: no client name, logo, people or identifying details without written consent; never disclose the client's vulnerabilities, incidents or security posture
 
 2. Service Descriptions
    - Clear scope and deliverables
@@ -272,7 +273,9 @@ security practices that differentiate you in the market."
 ```markdown
 ## [Client Industry] Security Transformation
 
-**Client**: [Size, Industry, Location]
+> Publish only with the client's written authorization on file (scope: name, logo, quote). Without it, keep the case study anonymized (e.g. "Mid-size Swedish fintech") and remove anything that reveals the client's vulnerabilities or security posture.
+
+**Client**: [Size, Industry, Location - anonymized unless authorized]
 **Challenge**: [Specific pain point or requirement]
 **Solution**: [Services delivered]
 **Outcomes**: 
@@ -280,7 +283,7 @@ security practices that differentiate you in the market."
 - [Measurable result 2]
 - [Business impact]
 
-"[Client quote about experience and value]"
+"[Client quote about experience and value - written approval of the exact wording required]"
 ```
 
 ## Related Policies
@@ -296,7 +299,7 @@ security practices that differentiate you in the market."
 
 ## Tools
 
-- **CRM**: Track leads, opportunities, and client interactions
+- **CRM**: Track leads, opportunities, and client interactions (personal data: requires a signed DPA with the provider, documented legal basis, EU data residency or approved transfer mechanism, MFA/SSO, and a defined retention period)
 - **LinkedIn Sales Navigator**: Prospect identification
 - **PandaDoc/DocuSign**: Proposal and contract management
-- **HubSpot/Salesforce**: Marketing automation and pipeline management
+- **HubSpot/Salesforce**: Marketing automation and pipeline management (same DPA/legal-basis requirements; marketing emails only with consent or legitimate interest and an opt-out)

@@ -147,7 +147,9 @@ Tools:
    - Monthly digest of new content
    - Curated industry news
    - Exclusive insights for subscribers
-   - Segmented by persona (CTO, CISO, CEO)
+   - Double opt-in subscription; one-click unsubscribe in every email
+   - Persona segmentation only if the subscriber self-selects it
+     (no inferred profiling)
 
 3. Documentation Portal
    - Technical guides and tutorials
@@ -223,9 +225,12 @@ Annually:
 **Content Offers (Gated):**
 ```markdown
 1. Whitepapers & Research Reports
-   - Require: Name, Email, Company, Role
+   - Require: Email only (data minimization); Name/Company/Role optional
    - Deliver: PDF via email
-   - Follow-up: Nurture sequence
+   - Follow-up: Nurture sequence ONLY with explicit opt-in consent —
+     a separate, unchecked checkbox (never pre-ticked, never a
+     condition for the download), confirmed by double opt-in
+   - Record consent (timestamp, wording, source) and honour withdrawal
 
 2. Templates & Checklists
    - ISO 27001 implementation checklist
@@ -259,8 +264,13 @@ Secondary CTA:
 
 ### Content Performance Metrics
 
-**MUST TRACK:**
+**MUST TRACK (cookieless, aggregate only):**
 ```markdown
+Measurement rule: use self-hosted, cookieless analytics (e.g. Plausible
+or Matomo in cookieless mode) that stores no persistent identifiers and
+reports only aggregates. No third-party trackers, no cookies, no
+fingerprinting. "Unique visitors" = privacy-preserving daily estimates.
+
 Traffic Metrics:
 - Organic search traffic
 - Direct traffic
@@ -414,7 +424,7 @@ P.S. [Personal note or exclusive offer]
 
 - **Content Management**: WordPress, Ghost, or static site generator
 - **SEO**: Google Search Console, Ahrefs, SEMrush
-- **Analytics**: Google Analytics 4, Matomo
-- **Email**: Mailchimp, SendGrid, or HubSpot
+- **Analytics**: Self-hosted cookieless analytics only (Plausible or Matomo in cookieless mode), served from an origin allowed by the site CSP; no Google Analytics or other third-party trackers
+- **Email**: An EU-hosted email service provider, only with a signed Data Processing Agreement (GDPR Art. 28), double opt-in and consent records; disable open/click tracking pixels unless the subscriber consented
 - **Social**: Buffer, Hootsuite
 - **Design**: Canva, Figma

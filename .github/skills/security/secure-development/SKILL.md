@@ -8,7 +8,7 @@ license: Apache-2.0
 
 ## Purpose
 
-This skill ensures all code development follows security-by-design principles as defined in the [Hack23 ISMS Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Secure_Development_Policy.md). It applies to all software development activities including web applications, APIs, infrastructure code, and scripts.
+This skill ensures all code development follows security-by-design principles as defined in the [Hack23 ISMS Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md). It applies to all software development activities including web applications, APIs, infrastructure code, and scripts.
 
 ## Rules
 
@@ -272,24 +272,44 @@ async function getUserByEmailBad(email) {
 
 ```python
 import logging
+import uuid
 
-# GOOD: Generic error messages to users, detailed logging
+logger = logging.getLogger("payments")
+
+# GOOD: Generic error messages to users; structured logs with an error code and
+# correlation ID — never the exception text, which may contain card data (PAN)
 def process_payment(user_id, amount):
+    correlation_id = str(uuid.uuid4())
     try:
         # Process payment logic
         charge_credit_card(user_id, amount)
         return {"success": True, "message": "Payment processed"}
     except CreditCardError as e:
-        # Log detailed error securely
-        logging.error(f"Payment failed for user {user_id}: {str(e)}", 
-                     extra={"user_id": user_id, "amount": amount})
-        # Return generic message to user
-        return {"success": False, "message": "Payment processing failed. Please try again."}
+        logger.error(
+            "payment_failed",
+            extra={
+                "event": "payment_failed",
+                "error_code": getattr(e, "code", "CARD_ERROR"),  # provider code, not str(e)
+                "user_id": user_id,
+                "correlation_id": correlation_id,
+            },
+        )
+        # Return generic message to user, with a reference for support
+        return {"success": False, "message": "Payment processing failed. Please try again.",
+                "reference": correlation_id}
     except Exception as e:
-        # Log unexpected errors
-        logging.exception(f"Unexpected error processing payment for user {user_id}")
+        logger.error(
+            "payment_unexpected_error",
+            extra={
+                "event": "payment_unexpected_error",
+                "error_type": type(e).__name__,
+                "user_id": user_id,
+                "correlation_id": correlation_id,
+            },
+        )
         # Return generic message
-        return {"success": False, "message": "An error occurred. Please contact support."}
+        return {"success": False, "message": "An error occurred. Please contact support.",
+                "reference": correlation_id}
 
 # BAD: Exposing detailed errors
 def process_payment_bad(user_id, amount):
@@ -351,25 +371,17 @@ const configBad = {
 ### Example 7: XSS Prevention (HTML Output Encoding)
 
 ```javascript
-// GOOD: Encode output before rendering
-function escapeHtml(unsafe) {
-  return unsafe
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
+// GOOD: Plain text — use textContent; the browser never parses it as HTML
 function displayUserComment(comment) {
-  const safeComment = escapeHtml(comment);
-  document.getElementById('comment').innerHTML = safeComment;
+  document.getElementById('comment').textContent = comment;
 }
 
-// Or use a trusted library
-const DOMPurify = require('dompurify');
+// GOOD: Only when rich HTML is genuinely required — sanitize with DOMPurify
+// pinned to an exact, audited version in package.json/lockfile (no ^ or latest),
+// and keep a strict CSP as defence in depth
+import DOMPurify from 'dompurify';
 function displayUserContent(content) {
-  const clean = DOMPurify.sanitize(content);
+  const clean = DOMPurify.sanitize(content, { USE_PROFILES: { html: true } });
   document.getElementById('content').innerHTML = clean;
 }
 
@@ -384,11 +396,11 @@ function displayUserCommentBad(comment) {
 
 This skill implements requirements from:
 
-- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Secure_Development_Policy.md)** - Primary policy for secure coding practices
-- **[Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Access_Control_Policy.md)** - Authentication and authorization requirements
-- **[Cryptographic Controls Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Cryptographic_Controls_Policy.md)** - Encryption and hashing requirements
-- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)** - Overall security framework
-- **[Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Classification_Policy.md)** - Data handling requirements
+- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md)** - Primary policy for secure coding practices
+- **[Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Access_Control_Policy.md)** - Authentication and authorization requirements
+- **[Cryptographic Controls Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Cryptography_Policy.md)** - Encryption and hashing requirements
+- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)** - Overall security framework
+- **[Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Data_Classification_Policy.md)** - Data handling requirements
 
 ## Related Documentation
 

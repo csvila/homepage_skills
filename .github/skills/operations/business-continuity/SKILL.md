@@ -1,7 +1,8 @@
 ---
+name: business-continuity
+description: Business continuity management with business impact analysis, MTD/RTO/RPO prioritization, and reversible work area recovery procedures
 license: Apache-2.0
 skill_category: operations
-skill_name: business-continuity
 difficulty: intermediate
 tags: [business-continuity, resilience, mtd, rto, rpo, work-area-recovery, impact-analysis]
 related_policies:
@@ -23,7 +24,7 @@ compliance_frameworks:
 
 This skill defines **business continuity management procedures** ensuring organizational resilience through systematic business impact analysis, recovery prioritization, and work area recovery planning. Business continuity focuses on maintaining critical business functions during disruptions while technical disaster recovery handles infrastructure restoration.
 
-Based on the [Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md) from Hack23 AB's ISMS framework, this skill demonstrates how **classification-driven business resilience directly enables both operational stability and competitive advantage**—providing auditable proof of continuity capabilities.
+Based on the [Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md) from Hack23 AB's ISMS framework, this skill demonstrates how **classification-driven business resilience directly enables both operational stability and competitive advantage**—providing auditable proof of continuity capabilities.
 
 ## Rules (Business Continuity MUST/MUST NOT)
 
@@ -32,7 +33,7 @@ Based on the [Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/bl
 #### Business Impact Analysis (BIA)
 - **MUST conduct systematic BIA** for all business functions:
   - 📊 Impact assessment across financial, operational, reputational dimensions
-  - ⏱️ Maximum Tolerable Downtime (MTD) determination per [Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
+  - ⏱ Maximum Tolerable Downtime (MTD) determination per [Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
   - 🎯 Recovery Time Objective (RTO) and Recovery Point Objective (RPO) definitions
   - 📈 Resource requirements and dependencies mapping
   - 🔄 Annual BIA reviews and updates
@@ -60,7 +61,7 @@ Based on the [Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/bl
   - ✅ Monthly work-from-home capability verification
   - 📊 Post-exercise reports and improvement actions
 
-### ⚠️ MUST NOT: Prohibited Business Continuity Practices
+### ⚠ MUST NOT: Prohibited Business Continuity Practices
 
 #### Untested Continuity Plans
 - **MUST NOT rely on untested procedures**:
@@ -111,7 +112,7 @@ Based on the [Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/bl
 | **💰 Financial Loss** | €10K (delayed billing) | €50K (project delays) | €200K (contract penalties) | €500K (client attrition) | €1M+ (market exit) |
 | **🎯 Operational Impact** | Minor (rescheduling) | Moderate (project slippage) | Significant (deliverable delays) | Severe (project cancellations) | Critical (capability loss) |
 | **🏆 Reputational Damage** | None | Minor (client frustration) | Moderate (negative reviews) | Significant (market perception) | Severe (brand damage) |
-| **⚖️ Regulatory/Compliance** | None | None | Minor (reporting delays) | Moderate (compliance breach) | Significant (regulatory action) |
+| **⚖ Regulatory/Compliance** | None | None | Minor (reporting delays) | Moderate (compliance breach) | Significant (regulatory action) |
 
 ### Maximum Tolerable Downtime (MTD): 24 hours
 **Rationale**: Client SLA commitments require 24-hour response. Beyond 24 hours, contract penalties activate and reputation damage becomes significant.
@@ -385,10 +386,14 @@ if ! ping -c 3 weework-stockholm.hack23.internal; then
     exit 1
 fi
 
-# Step 3: Provision VPN access from hot site network
+# Step 3: Provision VPN access from hot site network (TEMPORARY: revoked by
+# deactivate_hot_site.sh - see below). Use the exact /32 of the hot site egress IP.
+HOT_SITE_SG="sg-12345678"
+HOT_SITE_RULE='IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges=[{CidrIp=1.2.3.4/32,Description="WeWork Stockholm (temporary BCP)"}]'
 aws ec2 authorize-security-group-ingress \
-    --group-id sg-12345678 \
-    --ip-permissions IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges='[{CidrIp=1.2.3.4/32,Description="WeWork Stockholm"}]'
+    --group-id "$HOT_SITE_SG" \
+    --ip-permissions "$HOT_SITE_RULE" \
+    --tag-specifications 'ResourceType=security-group-rule,Tags=[{Key=BusinessContinuity,Value=hot-site-temporary}]'
 
 # Step 4: Deploy workstation configuration
 ansible-playbook -i hot_site_inventory.yml deploy_workstations.yml
@@ -406,6 +411,40 @@ aws ssm put-parameter \
     --overwrite
 
 echo "✅ Hot site activation complete. Capacity: 20 workstations."
+```
+
+**Deactivation Procedure** (mandatory when returning to the primary office -
+temporary network access must never outlive the incident):
+```bash
+#!/bin/bash
+# deactivate_hot_site.sh
+set -euo pipefail
+
+HOT_SITE_SG="sg-12345678"
+HOT_SITE_RULE='IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges=[{CidrIp=1.2.3.4/32}]'
+
+# Step 1: Revoke the temporary hot site ingress rule
+aws ec2 revoke-security-group-ingress \
+    --group-id "$HOT_SITE_SG" \
+    --ip-permissions "$HOT_SITE_RULE"
+
+# Step 2: Verify no temporary BCP rule remains (fail loudly otherwise)
+remaining=$(aws ec2 describe-security-group-rules \
+    --filters "Name=group-id,Values=$HOT_SITE_SG" "Name=tag:BusinessContinuity,Values=hot-site-temporary" \
+    --query 'length(SecurityGroupRules)' --output text)
+if [ "$remaining" != "0" ]; then
+    echo "❌ $remaining temporary hot site rule(s) still present in $HOT_SITE_SG"
+    exit 1
+fi
+
+# Step 3: Restore business continuity status
+aws ssm put-parameter \
+    --name "/continuity/work_location/status" \
+    --value "PRIMARY_OFFICE" \
+    --type String \
+    --overwrite
+
+echo "✅ Hot site deactivated and temporary network access revoked."
 ```
 
 #### Tier 3: Cold Site (Extended Disruption)
@@ -555,11 +594,11 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
+              # Read-only, and only the one parameter the function reads
               - Effect: Allow
                 Action:
                   - 'ssm:GetParameter'
-                  - 'ssm:PutParameter'
-                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/continuity/*'
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/continuity/work_location/status'
               - Effect: Allow
                 Action:
                   - 'sns:Publish'
@@ -657,7 +696,7 @@ Outputs:
 |--------|--------|----------|--------|
 | Staff notification time | 30 min | 22 min | ✅ Exceeded |
 | Work location decision | 1 hour | 45 min | ✅ Met |
-| Procedure adherence | 90% | 85% | ⚠️ Below target |
+| Procedure adherence | 90% | 85% | ⚠ Below target |
 | Client notification | 2 hours | 1.5 hours | ✅ Exceeded |
 
 ### Strengths Identified
@@ -878,21 +917,21 @@ print(f"Action Items: {len(exercise.action_items)}")
 ## Related ISMS Policies
 
 ### Core Business Continuity Framework
-- [🏢 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md) — Complete business resilience strategy and work area recovery
-- [🏷️ Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md) — Business impact definitions and MTD/RTO/RPO classifications
+- [🏢 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md) — Complete business resilience strategy and work area recovery
+- [🏷 Classification Framework](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md) — Business impact definitions and MTD/RTO/RPO classifications
 
 ### Technical Recovery Integration
-- [🆘 Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Disaster_Recovery_Plan.md) — Technical infrastructure recovery and AWS integration
-- [💾 Backup Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Backup_Recovery_Policy.md) — Data protection and backup validation
+- [🆘 Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Disaster_Recovery_Plan.md) — Technical infrastructure recovery and AWS integration
+- [💾 Backup Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Backup_Recovery_Policy.md) — Data protection and backup validation
 
 ### Risk and Impact Assessment
-- [📊 Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Assessment_Methodology.md) — Systematic risk evaluation for impact analysis
-- [📋 Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Register.md) — Business continuity risks and treatment strategies
+- [📊 Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Assessment_Methodology.md) — Systematic risk evaluation for impact analysis
+- [📋 Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Register.md) — Business continuity risks and treatment strategies
 
 ### Operational Support
-- [💻 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md) — Critical asset inventory and dependencies
-- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Plan.md) — Crisis management and emergency response
-- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md) — Overall security governance
+- [💻 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md) — Critical asset inventory and dependencies
+- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md) — Crisis management and emergency response
+- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md) — Overall security governance
 
 ## Compliance Mapping
 

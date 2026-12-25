@@ -77,6 +77,23 @@ Ensures websites are optimized for search engines following modern SEO best prac
 </script>
 ```
 
+**JSON-LD Security - MUST:**
+- Generate JSON-LD with a JSON serializer, never by string concatenation/templating of CMS, user or translated content
+- Escape `<`, `>` and `&` as `\u003c`, `\u003e`, `\u0026` so content such as `</script>` cannot break out of the block (XSS)
+- Keep strict CSP: JSON-LD is a non-executable data block, so never add `'unsafe-inline'` to `script-src` for it
+
+```python
+# build_jsonld.py - safe JSON-LD serialization for build-time HTML generation
+import json
+
+def to_jsonld_script(data: dict) -> str:
+    payload = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+    payload = (payload.replace('<', '\\u003c')
+                      .replace('>', '\\u003e')
+                      .replace('&', '\\u0026'))
+    return f'<script type="application/ld+json">{payload}</script>'
+```
+
 ### Multilingual SEO (hreflang)
 
 **MUST IMPLEMENT for translated pages:**
@@ -141,7 +158,13 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
 Referrer-Policy: strict-origin-when-cross-origin
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
 ```
+
+**MUST NOT:** use `'unsafe-inline'` or `'unsafe-eval'` in the CSP; move inline
+scripts/styles (including JSON-LD-generating JS and `on*` handlers) to external
+files, or allow a specific inline block via a hash/nonce.
 
 ## SEO Checklist
 

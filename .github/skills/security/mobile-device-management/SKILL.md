@@ -1,5 +1,5 @@
 ---
-name: "Mobile Device Management"
+name: mobile-device-management
 description: "BYOD policy, personal device security, endpoint protection, and mobile app security"
 license: "Apache-2.0"
 version: "1.0"
@@ -25,7 +25,7 @@ related_policies:
 
 ## 🎯 Purpose
 
-This skill enforces mobile device management (MDM) controls for BYOD (Bring Your Own Device) environments, personal device security requirements, and endpoint protection. Based on Hack23 AB's [Mobile Device Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Mobile_Device_Management_Policy.md), it demonstrates enterprise-grade MDM without enterprise infrastructure.
+This skill enforces mobile device management (MDM) controls for BYOD (Bring Your Own Device) environments, personal device security requirements, and endpoint protection. Based on Hack23 AB's [Mobile Device Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Mobile_Device_Management_Policy.md), it demonstrates enterprise-grade MDM without enterprise infrastructure.
 
 **Key Principle:** *"BYOD means 'Bring Your Own Disaster'—but only if devices remain unmanaged."*
 
@@ -36,10 +36,10 @@ This skill covers:
 - **🔐 Endpoint Protection:** Encryption, malware protection, device health
 - **📲 Mobile App Security:** Approved apps, containerization, data separation
 - **🔒 Device Encryption:** Full device encryption requirements
-- **☁️ Remote Wipe:** Data protection for lost/stolen devices
+- **☁ Remote Wipe:** Data protection for lost/stolen devices
 - **📊 Compliance Monitoring:** MDM enrollment, policy enforcement, auditing
 
-## ⚙️ Security Rules
+## ⚙ Security Rules
 
 ### MUST Requirements
 
@@ -101,7 +101,8 @@ Mobile device controls you **MUST** implement:
        mfa_requirements:
          - totp: google_authenticator_or_authy_required
          - hardware_tokens: yubikey_for_critical_systems
-         - sms_backup: acceptable_but_not_primary_method
+         - backup_method: offline_recovery_codes_or_second_fido2_key
+         - sms_otp: not_permitted_sim_swap_risk
    ```
 
 3. **📲 App Management & Containerization**
@@ -132,7 +133,7 @@ Mobile device controls you **MUST** implement:
          - remote_access: teamviewer_anydesk_without_approval
    ```
 
-4. **☁️ Remote Wipe & Device Loss**
+4. **☁ Remote Wipe & Device Loss**
    ```yaml
    remote_management:
      wipe_capabilities:
@@ -355,7 +356,7 @@ android_work_profile:
 **Benefits:**
 - 🔐 Corporate data protected in encrypted work profile
 - 📱 Personal data unaffected by MDM policies
-- ☁️ Selective wipe removes work profile only
+- ☁ Selective wipe removes work profile only
 - 👤 User privacy maintained for personal apps
 
 ### Example 3: Remote Wipe After Device Theft (Incident Response)
@@ -391,9 +392,12 @@ credential_actions:
       - email: change_aws_workmail_password
   
   - 00:10_mfa_reset:
-      - disable_totp: temporarily_disable_totp_on_all_accounts
-      - use_backup_codes: switch_to_backup_authentication_codes
-      - hardware_token: use_yubikey_as_primary_mfa
+      # NEVER disable MFA during an incident - the account would be protected by password only
+      - hardware_token: authenticate_with_yubikey_as_primary_mfa
+      - use_backup_codes: sign_in_with_backup_codes_where_no_yubikey_is_registered
+      - revoke_totp: remove_totp_factors_bound_to_stolen_device_on_all_accounts
+      - re_enroll_totp: register_new_totp_seeds_on_a_trusted_device_mfa_stays_enforced
+      - regenerate_backup_codes: invalidate_old_codes_and_store_new_ones_securely
   
   - 00:15_device_control:
       action: initiate_full_device_wipe
@@ -460,11 +464,11 @@ improvements:
 ### ISMS Policy Integration
 
 This skill implements controls from:
-- **[Mobile Device Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Mobile_Device_Management_Policy.md)** - Complete MDM framework
-- **[Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Access_Control_Policy.md)** - Authentication and MFA requirements
-- **[Cryptography Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Cryptography_Policy.md)** - Device encryption standards
-- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)** - Overall security framework
-- **[Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Plan.md)** - Device loss procedures
+- **[Mobile Device Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Mobile_Device_Management_Policy.md)** - Complete MDM framework
+- **[Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Access_Control_Policy.md)** - Authentication and MFA requirements
+- **[Cryptography Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Cryptography_Policy.md)** - Device encryption standards
+- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)** - Overall security framework
+- **[Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md)** - Device loss procedures
 
 ### Related Security Skills
 
@@ -651,7 +655,7 @@ echo "🔒 Checking Screen Lock Configuration..."
 read -p "Is automatic screen lock enabled (<5 min)? (yes/no): " screen_lock
 
 if [ "$screen_lock" != "yes" ]; then
-    echo "⚠️  WARNING: Screen lock timeout too long or disabled"
+    echo "⚠  WARNING: Screen lock timeout too long or disabled"
     echo "📝 Action: Configure automatic lock within 5 minutes"
 fi
 
@@ -661,13 +665,13 @@ echo "📲 Checking OS Version Currency..."
 read -p "Is OS version within 30 days of latest release? (yes/no): " os_current
 
 if [ "$os_current" != "yes" ]; then
-    echo "⚠️  WARNING: OS version outdated"
+    echo "⚠  WARNING: OS version outdated"
     echo "📝 Action: Install latest OS security updates"
 fi
 
 # Check Jailbreak/Root Status
 echo ""
-echo "🛡️ Checking Device Integrity..."
+echo "🛡 Checking Device Integrity..."
 read -p "Is device NOT jailbroken/rooted? (yes/no): " not_jailbroken
 
 if [ "$not_jailbroken" != "yes" ]; then
@@ -678,11 +682,11 @@ fi
 
 # Check Remote Wipe Capability
 echo ""
-echo "☁️ Checking Remote Wipe Capability..."
+echo "☁ Checking Remote Wipe Capability..."
 read -p "Is remote wipe capability tested and functional? (yes/no): " remote_wipe
 
 if [ "$remote_wipe" != "yes" ]; then
-    echo "⚠️  WARNING: Remote wipe not verified"
+    echo "⚠  WARNING: Remote wipe not verified"
     echo "📝 Action: Verify Find My iPhone/Android Device Manager accessible"
 fi
 
@@ -715,7 +719,7 @@ echo "🔄 Next Review: Monthly compliance check scheduled"
 
 ### Resources
 
-- **Mobile Device Management Policy:** [View on GitHub](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Mobile_Device_Management_Policy.md)
+- **Mobile Device Management Policy:** [View on GitHub](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Mobile_Device_Management_Policy.md)
 - **ISO 27001:2022 A.8:** User endpoint devices
 - **NIST SP 800-124 Rev. 2:** Guidelines for Managing the Security of Mobile Devices in the Enterprise
 - **CIS Mobile Device Security Guide:** iOS and Android security benchmarks
@@ -729,12 +733,12 @@ echo "🔄 Next Review: Monthly compliance check scheduled"
 - **Last Updated:** 2026-02-10
 - **Review Cycle:** Semi-Annual
 - **Owner:** Hack23 AB Security Team
-- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey?style=flat-square)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
+- **Classification:** [![Public](https://img.shields.io/badge/C-Public-lightgrey?style=flat-square)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
 
 **Framework Compliance:**
-- [![ISO 27001:2022](https://img.shields.io/badge/ISO_27001-2022_Aligned-blue?style=flat-square&logo=iso&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
-- [![NIST CSF 2.0](https://img.shields.io/badge/NIST_CSF-2.0_Aligned-green?style=flat-square&logo=nist&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
-- [![CIS Controls v8.1](https://img.shields.io/badge/CIS_Controls-v8.1_Aligned-orange?style=flat-square&logo=cisecurity&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/main/CLASSIFICATION.md)
+- [![ISO 27001:2022](https://img.shields.io/badge/ISO_27001-2022_Aligned-blue?style=flat-square&logo=iso&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
+- [![NIST CSF 2.0](https://img.shields.io/badge/NIST_CSF-2.0_Aligned-green?style=flat-square&logo=nist&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
+- [![CIS Controls v8.1](https://img.shields.io/badge/CIS_Controls-v8.1_Aligned-orange?style=flat-square&logo=cisecurity&logoColor=white)](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/CLASSIFICATION.md)
 
 **License:** Apache-2.0  
 **Repository:** https://github.com/Hack23/homepage

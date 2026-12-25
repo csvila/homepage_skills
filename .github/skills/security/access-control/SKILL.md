@@ -8,7 +8,7 @@ license: Apache-2.0
 
 ## Purpose
 
-This skill enforces access control requirements as defined in the [Hack23 ISMS Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Access_Control_Policy.md). It ensures that all systems implement proper authentication, authorization, and session management based on the principle of least privilege.
+This skill enforces access control requirements as defined in the [Hack23 ISMS Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Access_Control_Policy.md). It ensures that all systems implement proper authentication, authorization, and session management based on the principle of least privilege.
 
 ## Rules
 
@@ -62,13 +62,14 @@ This skill enforces access control requirements as defined in the [Hack23 ISMS A
   - Access to Confidential or Restricted data
   - Remote access to internal systems
   - Privileged operations (deployments, configuration changes)
-- Enforce strong password requirements:
-  - Minimum 12 characters
-  - At least one uppercase, lowercase, number, symbol
+- Enforce strong password requirements (NIST SP 800-63B):
+  - Minimum 15 characters for single-factor use (minimum 8 only when MFA is enforced); allow at least 64
+  - No forced composition rules (allow all printable characters, spaces and Unicode)
   - No common passwords (check against known breached passwords)
   - No reuse of last 5 passwords
-- Implement account lockout after 5 failed attempts
-- Require password change every 90 days for privileged accounts
+- Implement account lockout or progressive throttling after 5 failed attempts (applies to MFA codes too)
+- Do not force periodic password changes; require a change only on evidence or suspicion of compromise
+- Enforce MFA (phishing-resistant, e.g. FIDO2, for privileged accounts) instead of password rotation
 - Terminate sessions after 30 minutes of inactivity
 - Support passwordless authentication (FIDO2/WebAuthn) where possible
 
@@ -227,10 +228,14 @@ const session = require('express-session');
 const RedisStore = require('connect-redis')(session);
 const redis = require('redis');
 
+// Session data must be encrypted in transit: require TLS (rediss://) and a
+// dedicated Redis ACL user whose credentials come from a secrets manager
+if (!(process.env.REDIS_URL || '').startsWith('rediss://')) {
+  throw new Error('REDIS_URL must use TLS (rediss://)');
+}
 const redisClient = redis.createClient({
-  host: process.env.REDIS_HOST,
-  port: process.env.REDIS_PORT,
-  password: process.env.REDIS_PASSWORD
+  url: process.env.REDIS_URL, // rediss://<acl-user>:<password>@<host>:<port>
+  socket: { tls: true, rejectUnauthorized: true } // verify the server certificate
 });
 
 // GOOD: Secure session configuration
@@ -310,6 +315,49 @@ app.post('/logout', (req, res) => {
 ```javascript
 const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
+const rateLimit = require('express-rate-limit');
+
+// Throttle MFA attempts per IP (a 6-digit code is brute-forceable otherwise)
+const mfaLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
+const MAX_MFA_FAILURES = 5; // then lock the account's MFA for 15 minutes
+
+// Verify a TOTP code with per-account lockout and replay protection.
+// Persists the last accepted time-step so the same code cannot be reused.
+async function verifyTotpOnce(userId, encryptedSecret, token) {
+  const userData = await db.users.findById(userId);
+  if (userData.mfa_locked_until && userData.mfa_locked_until > new Date()) {
+    return false;
+  }
+
+  const delta = speakeasy.totp.verifyDelta({
+    secret: decrypt(encryptedSecret),
+    encoding: 'base32',
+    token: String(token),
+    window: 1 // Allow 1 step before/after for clock skew
+  });
+  const step = Math.floor(Date.now() / 1000 / 30) + (delta ? delta.delta : 0);
+
+  // Reject invalid codes and any code from a step that was already used
+  if (!delta || (userData.mfa_last_step !== null && step <= userData.mfa_last_step)) {
+    const failures = (userData.mfa_failed_attempts || 0) + 1;
+    await db.users.update(userId, {
+      mfa_failed_attempts: failures,
+      mfa_locked_until: failures >= MAX_MFA_FAILURES
+        ? new Date(Date.now() + 15 * 60 * 1000)
+        : null
+    });
+    return false;
+  }
+
+  // Use an atomic compare-and-set in production (e.g. UPDATE ... WHERE
+  // mfa_last_step IS NULL OR mfa_last_step < $step) to close the race window
+  await db.users.update(userId, {
+    mfa_last_step: step,
+    mfa_failed_attempts: 0,
+    mfa_locked_until: null
+  });
+  return true;
+}
 
 // Enable MFA for user
 app.post('/api/user/mfa/enable', requireAuth, async (req, res) => {
@@ -337,20 +385,14 @@ app.post('/api/user/mfa/enable', requireAuth, async (req, res) => {
 });
 
 // Verify and activate MFA
-app.post('/api/user/mfa/verify', requireAuth, async (req, res) => {
+app.post('/api/user/mfa/verify', mfaLimiter, requireAuth, async (req, res) => {
   const { token } = req.body;
   const user = req.user;
   
   const userData = await db.users.findById(user.id);
-  const secret = decrypt(userData.mfa_secret);
   
-  // Verify token
-  const verified = speakeasy.totp.verify({
-    secret: secret,
-    encoding: 'base32',
-    token: token,
-    window: 1 // Allow 1 step before/after for clock skew
-  });
+  // Verify token (rate limited, lockout and anti-replay)
+  const verified = await verifyTotpOnce(user.id, userData.mfa_secret, token);
   
   if (!verified) {
     return res.status(400).json({ error: 'Invalid verification code' });
@@ -365,7 +407,7 @@ app.post('/api/user/mfa/verify', requireAuth, async (req, res) => {
 });
 
 // Login with MFA
-app.post('/api/login', async (req, res) => {
+app.post('/api/login', mfaLimiter, async (req, res) => {
   const { username, password, mfa_token } = req.body;
   
   // Verify username/password
@@ -383,14 +425,8 @@ app.post('/api/login', async (req, res) => {
       });
     }
     
-    // Verify MFA token
-    const secret = decrypt(user.mfa_secret);
-    const verified = speakeasy.totp.verify({
-      secret: secret,
-      encoding: 'base32',
-      token: mfa_token,
-      window: 1
-    });
+    // Verify MFA token (rate limited, lockout and anti-replay)
+    const verified = await verifyTotpOnce(user.id, user.mfa_secret, mfa_token);
     
     if (!verified) {
       return res.status(401).json({ error: 'Invalid MFA token' });
@@ -428,9 +464,34 @@ function hashApiKey(apiKey) {
   return crypto.createHash('sha256').update(apiKey).digest('hex');
 }
 
+const MAX_KEY_LIFETIME_DAYS = 90;
+const DEFAULT_KEY_LIFETIME_DAYS = 30;
+
 // Create API key with scopes
 app.post('/api/keys', requireAuth, async (req, res) => {
+  // Pick only known fields (no mass assignment of arbitrary properties)
   const { name, scopes, expiresInDays } = req.body;
+  
+  if (typeof name !== 'string' || name.length < 1 || name.length > 100) {
+    return res.status(400).json({ error: 'Invalid key name' });
+  }
+  
+  // Requested scopes must be a subset of the caller's own role permissions
+  // (rolePermissions from Example 1) - a key can never exceed its owner.
+  const allowedScopes = rolePermissions[req.user.role] || [];
+  if (
+    !Array.isArray(scopes) ||
+    scopes.length === 0 ||
+    !scopes.every((s) => typeof s === 'string' && allowedScopes.includes(s))
+  ) {
+    return res.status(403).json({ error: 'Requested scopes exceed your permissions' });
+  }
+  
+  // Bound the lifetime: 1-90 days
+  const days = expiresInDays === undefined ? DEFAULT_KEY_LIFETIME_DAYS : expiresInDays;
+  if (!Number.isInteger(days) || days < 1 || days > MAX_KEY_LIFETIME_DAYS) {
+    return res.status(400).json({ error: `expiresInDays must be 1-${MAX_KEY_LIFETIME_DAYS}` });
+  }
   
   // Generate key
   const apiKey = generateApiKey();
@@ -438,7 +499,7 @@ app.post('/api/keys', requireAuth, async (req, res) => {
   
   // Calculate expiry
   const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + (expiresInDays || 365));
+  expiresAt.setDate(expiresAt.getDate() + days);
   
   // Store hashed key
   await db.apiKeys.create({
@@ -506,9 +567,9 @@ app.get('/api/data', validateApiKey, requireScope('read:data'), (req, res) => {
 
 ## Related ISMS Policies
 
-- **[Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Access_Control_Policy.md)** - Primary policy for access control
-- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)** - Overall security framework
-- **[Acceptable Use Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Acceptable_Use_Policy.md)** - User responsibilities
+- **[Access Control Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Access_Control_Policy.md)** - Primary policy for access control
+- **[Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)** - Overall security framework
+- **[Acceptable Use Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Acceptable_Use_Policy.md)** - User responsibilities
 
 ## Related Documentation
 

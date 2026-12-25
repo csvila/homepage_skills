@@ -1,7 +1,8 @@
 ---
+name: change-management
+description: Risk-controlled change management with CAB approval via team reviews, fail-closed risk gates, tested rollback plans, and approver-gated emergency changes
 license: Apache-2.0
 skill_category: operations
-skill_name: change-management
 difficulty: intermediate
 tags: [change-management, operations, risk-control, rollback, testing, approval, cab]
 related_policies:
@@ -23,7 +24,7 @@ compliance_frameworks:
 
 This skill defines **risk-controlled change management procedures** ensuring all production changes are documented, tested, approved, and reversible. Change management balances the need for agility with operational stability through systematic approval workflows, comprehensive testing requirements, and documented rollback procedures.
 
-Based on the [Change Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Change_Management.md) from Hack23 AB's ISMS framework, this skill demonstrates how **automated change control directly enables both innovation velocity and risk mitigation**—serving as competitive advantage for cybersecurity consulting methodologies.
+Based on the [Change Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Change_Management.md) from Hack23 AB's ISMS framework, this skill demonstrates how **automated change control directly enables both innovation velocity and risk mitigation**—serving as competitive advantage for cybersecurity consulting methodologies.
 
 ## Rules (Change Management MUST/MUST NOT)
 
@@ -32,7 +33,7 @@ Based on the [Change Management Policy](https://github.com/Hack23/ISMS-PUBLIC/bl
 #### Change Documentation
 - **MUST document all production changes** through formal change requests with:
   - 🎯 Change description and business justification
-  - 🔍 Risk assessment per [Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Assessment_Methodology.md)
+  - 🔍 Risk assessment per [Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Assessment_Methodology.md)
   - 📋 Implementation plan with rollback procedures
   - 🧪 Test evidence and validation results
   - 👥 Stakeholder notifications and approvals
@@ -57,7 +58,8 @@ Based on the [Change Management Policy](https://github.com/Hack23/ISMS-PUBLIC/bl
   - 🔴 **High Risk Changes**: Change Advisory Board (CAB) approval required
   - 🟠 **Medium Risk Changes**: Peer review + automated gates
   - 🟢 **Low Risk Changes**: Automated validation gates
-  - ⚡ **Emergency Changes**: Implement first, CAB review within 24 hours
+  - ⚡ **Emergency Changes**: A named human emergency approver (CEO or delegate) approves *before* implementation through an authenticated mechanism (e.g. SSM `aws:approve`, GitHub Environment reviewer); full CAB review within 24 hours
+- **What counts as approval**: an authenticated, attributable action by an authorized person who is not the change author: an APPROVED PR review from a CAB team member, a GitHub Environment required reviewer, or an SSM `aws:approve` step. Free-text comments ("CAB-APPROVED"), labels, and hard-coded parameters (e.g. `'ApprovalOverride': ['CEO-AUTHORIZED']`) are **never** approval.
 
 #### Rollback Capabilities
 - **MUST maintain rollback procedures** for all changes:
@@ -65,9 +67,9 @@ Based on the [Change Management Policy](https://github.com/Hack23/ISMS-PUBLIC/bl
   - 🔄 Database migration rollback scripts
   - 🎯 Infrastructure as Code (IaC) version pinning
   - 🔙 Blue-green or canary deployment strategies
-  - ⏱️ Maximum 15-minute rollback time for critical systems
+  - ⏱ Maximum 15-minute rollback time for critical systems
 
-### ⚠️ MUST NOT: Prohibited Change Practices
+### ⚠ MUST NOT: Prohibited Change Practices
 
 #### Unauthorized Changes
 - **MUST NOT deploy to production without approval**:
@@ -78,7 +80,7 @@ Based on the [Change Management Policy](https://github.com/Hack23/ISMS-PUBLIC/bl
 
 #### Risky Change Windows
 - **MUST NOT schedule high-risk changes** during:
-  - ❌ Business-critical time windows (defined in [Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md))
+  - ❌ Business-critical time windows (defined in [Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md))
   - ❌ Weekends without on-call coverage
   - ❌ Public holidays or vacation periods
   - ❌ Concurrent with other high-risk changes
@@ -153,30 +155,76 @@ name: Change Management Validation
 
 on:
   pull_request:
-    types: [opened, synchronize]
+    types: [opened, synchronize, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
 
 jobs:
   change-validation:
     runs-on: ubuntu-latest
     steps:
-      - name: Validate Change Classification
+      # CAB approval = an APPROVED pull request *review* by a member of the
+      # CAB team (never the PR author). Free-text comments such as
+      # "CAB-APPROVED" are NOT approval: anyone, including the author, can post them.
+      # Primary control: branch protection + CODEOWNERS / required reviewers
+      # from the CAB team. This step is a defense-in-depth check only.
+      - name: Validate CAB Approval for High-Risk Changes
+        env:
+          GH_TOKEN: ${{ secrets.CAB_CHECK_TOKEN }}  # fine-grained, read-only: pull requests + org members
+          REPO: ${{ github.repository }}
+          ORG: ${{ github.repository_owner }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HIGH_RISK: ${{ contains(github.event.pull_request.labels.*.name, 'high-risk') }}
         run: |
-          # Extract change type from PR labels
-          if [[ "${{ contains(github.event.pull_request.labels.*.name, 'high-risk') }}" == "true" ]]; then
-            echo "🔴 High Risk Change - CAB Approval Required"
-            # Check for CAB approval comment
-            if ! gh pr view ${{ github.event.pull_request.number }} \
-                 --json comments \
-                 --jq '.comments[].body' | grep -q "CAB-APPROVED"; then
-              echo "❌ Missing CAB approval"
-              exit 1
-            fi
+          if [[ "$HIGH_RISK" != "true" ]]; then
+            echo "✅ Not labeled high-risk"
+            exit 0
           fi
+          echo "🔴 High Risk Change - CAB Approval Required"
+          cab_members=$(gh api --paginate "orgs/$ORG/teams/cab/members" --jq '.[].login')
+          # Latest review state per reviewer; keep only current approvals
+          approvers=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/reviews" \
+            --jq 'group_by(.user.login) | map(last) | map(select(.state == "APPROVED")) | .[].user.login')
+          for reviewer in $approvers; do
+            if [[ "$reviewer" != "$PR_AUTHOR" ]] && grep -qxF "$reviewer" <<< "$cab_members"; then
+              echo "✅ CAB approval by $reviewer"
+              exit 0
+            fi
+          done
+          echo "❌ Missing approving review from a CAB member (author cannot self-approve)"
+          exit 1
 
+      - name: Checkout PR code (no persisted credentials)
+        uses: actions/checkout@<full-40-char-commit-sha> # v4.x.x
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@<full-40-char-commit-sha> # v4.x.x
+        with:
+          node-version: '20'
+
+      # NEVER read a coverage report that the PR itself provides (e.g. a committed
+      # coverage-summary.json): the author can write any number into it.
+      # Generate the report here, in this job, from the PR's tests, into
+      # $RUNNER_TEMP (outside the checked-out tree). Alternative: let Codecov /
+      # SonarQube compute coverage and enforce it as a required status check.
       - name: Verify Testing Requirements
         run: |
-          # Check test coverage
-          coverage=$(cat coverage-summary.json | jq '.total.lines.pct')
+          npm ci --ignore-scripts
+          # Adapt to your runner (Jest: --coverage --coverageReporters=json-summary --coverageDirectory=...)
+          npx vitest run --coverage --coverage.reporter=json-summary \
+            --coverage.reportsDirectory="$RUNNER_TEMP/coverage"
+          coverage=$(jq -r '.total.lines.pct' "$RUNNER_TEMP/coverage/coverage-summary.json")
+          if ! [[ "$coverage" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+            echo "❌ Could not read coverage from the generated report"
+            exit 1
+          fi
           if (( $(echo "$coverage < 80" | bc -l) )); then
             echo "❌ Test coverage below 80%: $coverage%"
             exit 1
@@ -242,7 +290,7 @@ jobs:
 - ✅ Proper authorization obtained
 - ✅ Rollback procedure available (revert to previous container image)
 - ✅ Communication timely: All stakeholders notified within 1 hour
-- ⚠️ Improvement: Enhance dependency scanning frequency
+- ⚠ Improvement: Enhance dependency scanning frequency
 
 **Lessons Learned**:
 1. Implement daily dependency vulnerability scans (added to CI/CD)
@@ -255,6 +303,8 @@ jobs:
 # emergency_patch.py - Automated emergency patching workflow
 import boto3
 import json
+import os
+import re
 from datetime import datetime
 
 def lambda_handler(event, context):
@@ -265,18 +315,29 @@ def lambda_handler(event, context):
     ssm = boto3.client('ssm')
     sns = boto3.client('sns')
     
-    cve_id = event['detail']['cve_id']
-    severity = event['detail']['severity']
+    # Event data is untrusted input: validate before use.
+    # (Also restrict the EventBridge rule to a trusted `source` and protect
+    # the event bus with a resource policy.)
+    detail = event.get('detail', {})
+    cve_id = str(detail.get('cve_id', ''))
+    severity = str(detail.get('severity', ''))
+    if not re.fullmatch(r'CVE-\d{4}-\d{4,7}', cve_id):
+        return {'status': 'REJECTED', 'reason': 'Invalid CVE identifier'}
     
     if severity not in ['CRITICAL', 'HIGH']:
         return {'status': 'SKIPPED', 'reason': 'Below emergency threshold'}
     
-    # Execute emergency patch via Systems Manager
+    # Start the emergency patch automation. It does NOT bypass approval:
+    # the SSM document 'Emergency-Patch-Application' MUST begin with an
+    # `aws:approve` step that waits for a named human approver (CEO or
+    # delegate, authenticated in AWS with MFA) before any change is applied.
+    # Approval is never a hard-coded parameter such as 'CEO-AUTHORIZED'.
     response = ssm.start_automation_execution(
         DocumentName='Emergency-Patch-Application',
         Parameters={
             'CVE': [cve_id],
-            'ApprovalOverride': ['CEO-AUTHORIZED'],  # Emergency bypass
+            'Approvers': [os.environ['EMERGENCY_APPROVER_ROLE_ARN']],  # used by aws:approve
+            'MinRequiredApprovals': ['1'],
             'RollbackEnabled': ['true'],
             'NotificationTopic': [os.environ['EMERGENCY_SNS_TOPIC']]
         }
@@ -312,7 +373,7 @@ def lambda_handler(event, context):
 ## CAB Meeting Minutes - 2026-02-15
 
 **Attendees**:
-- 👨‍💼 CEO (Chair)
+- 💼 CEO (Chair)
 - 🔧 Senior Developer
 - 🔐 Security Architect (virtual)
 - 📊 Business Analyst
@@ -334,7 +395,7 @@ def lambda_handler(event, context):
 - ✅ **Testing**: Validated on staging with realistic data volume
 - ✅ **Performance**: Index strategy prevents table locks
 - ✅ **Rollback**: Column nullable, can be dropped if needed
-- ⚠️ **Concern**: Potential brief degradation during index creation
+- ⚠ **Concern**: Potential brief degradation during index creation
 - ✅ **Mitigation**: Schedule during low-traffic window (03:00 UTC Sunday)
 
 **CAB Decision**: ✅ **APPROVED** with conditions
@@ -490,31 +551,69 @@ on:
     paths:
       - 'terraform/**'
 
+# Least privilege. `terraform init/plan` executes code from the PR (providers,
+# `external` data sources), so the job never gets write credentials: it assumes
+# a READ-ONLY AWS role via OIDC and never runs `apply`.
+permissions:
+  contents: read
+  pull-requests: read
+  id-token: write   # OIDC token for the read-only plan role only
+
 jobs:
   terraform-change-validation:
+    # Never run PR code from forks against the production backend.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Environment with required reviewers: someone reads the diff and approves
+    # BEFORE the job receives any cloud credentials.
+    environment: terraform-plan
     runs-on: ubuntu-latest
     steps:
+      # Actions pinned by full commit SHA (tags are mutable); Dependabot
+      # (package-ecosystem: github-actions) keeps the pins updated.
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@<full-40-char-commit-sha> # v4.x.x
+        with:
+          persist-credentials: false
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@<full-40-char-commit-sha> # v3.x.x
         with:
           terraform_version: 1.5.0
+
+      - name: Block Code-Executing Constructs
+        run: |
+          # `external` data sources and local-exec/remote-exec provisioners run
+          # arbitrary commands on the runner — reject them in PR code.
+          # (Enforce the same rule with a policy-as-code check, e.g. OPA/conftest.)
+          if grep -rEn 'data[[:space:]]+"external"|provisioner[[:space:]]+"(local|remote)-exec"' terraform/; then
+            echo "❌ external data sources / local-exec / remote-exec are not allowed"
+            exit 1
+          fi
+
+      - name: Configure AWS Credentials (read-only plan role)
+        uses: aws-actions/configure-aws-credentials@<full-40-char-commit-sha> # v4.x.x
+        with:
+          # Role trusts only this repo's `terraform-plan` environment (OIDC `sub`)
+          # and has read-only permissions (ReadOnlyAccess + state bucket GetObject).
+          role-to-assume: ${{ vars.TERRAFORM_PLAN_READONLY_ROLE_ARN }}
+          aws-region: eu-west-1
 
       - name: Terraform Plan
         id: plan
         run: |
           cd terraform/environments/production
-          terraform init
-          terraform plan -out=tfplan
+          # Provider versions must match the committed .terraform.lock.hcl
+          terraform init -input=false -lockfile=readonly
+          # Read-only role cannot take the DynamoDB state lock
+          terraform plan -input=false -lock=false -out=tfplan
           terraform show -json tfplan > plan.json
 
       - name: Change Risk Assessment
+        id: risk
         run: |
           # Analyze Terraform plan for high-risk changes
           python3 << 'EOF'
-          import json
+          import json, os
           
           with open('terraform/environments/production/plan.json') as f:
               plan = json.load(f)
@@ -526,51 +625,68 @@ jobs:
           ]
           
           risk_level = 'LOW'
-          for change in plan['resource_changes']:
+          for change in plan.get('resource_changes', []):
+              actions = change['change']['actions']
               if any(res in change['type'] for res in high_risk_resources):
-                  if change['change']['actions'] in [['delete'], ['replace']]:
+                  # 'replace' appears as ['delete','create'] or ['create','delete']
+                  if 'delete' in actions or 'update' in actions:
                       risk_level = 'HIGH'
-                      print(f"🔴 HIGH RISK: {change['type']} {change['change']['actions']}")
+                      print(f"🔴 HIGH RISK: {change['type']} {actions}")
           
-          print(f"::set-output name=risk_level::{risk_level}")
+          # ::set-output is deprecated/disabled — write to $GITHUB_OUTPUT
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f"risk_level={risk_level}\n")
           EOF
 
+      # Fail closed: anything other than an explicit LOW (including a missing
+      # output because the previous step broke) requires CAB approval.
       - name: Require CAB Approval for High-Risk
-        if: steps.plan.outputs.risk_level == 'HIGH'
+        if: always() && steps.risk.outputs.risk_level != 'LOW'
+        env:
+          GH_TOKEN: ${{ secrets.CAB_CHECK_TOKEN }}  # fine-grained, read-only
+          REPO: ${{ github.repository }}
+          ORG: ${{ github.repository_owner }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          echo "🔴 High-risk infrastructure change detected"
-          echo "CAB approval required before merge"
-          # Check for CAB approval label
-          if ! gh pr view ${{ github.event.pull_request.number }} \
-               --json labels \
-               --jq '.labels[].name' | grep -q "cab-approved"; then
-            echo "❌ Missing CAB approval"
-            exit 1
-          fi
+          echo "🔴 High-risk (or unassessed) infrastructure change detected"
+          # Labels and comments are NOT approval (anyone with triage can add them).
+          # Require an APPROVED review from a CAB team member other than the author.
+          cab_members=$(gh api --paginate "orgs/$ORG/teams/cab/members" --jq '.[].login')
+          approvers=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/reviews" \
+            --jq 'group_by(.user.login) | map(last) | map(select(.state == "APPROVED")) | .[].user.login')
+          for reviewer in $approvers; do
+            if [[ "$reviewer" != "$PR_AUTHOR" ]] && grep -qxF "$reviewer" <<< "$cab_members"; then
+              echo "✅ CAB approval by $reviewer"
+              exit 0
+            fi
+          done
+          echo "❌ Missing approving review from a CAB member"
+          exit 1
 
       - name: Generate Rollback Plan
         run: |
           cd terraform/environments/production
           # Create rollback plan targeting previous state
-          terraform plan -destroy -target=module.api_processor -out=rollback.tfplan
+          terraform plan -input=false -lock=false -destroy -target=module.api_processor -out=rollback.tfplan
           echo "📦 Rollback plan generated and stored"
 ```
 
 ## Related ISMS Policies
 
 ### Core Change Management Framework
-- [📝 Change Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Change_Management.md) — Complete change control procedures and CAB governance
-- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md) — Security governance and risk management framework
+- [📝 Change Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Change_Management.md) — Complete change control procedures and CAB governance
+- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md) — Security governance and risk management framework
 
 ### Risk and Business Continuity
-- [📊 Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Assessment_Methodology.md) — Systematic risk evaluation for change classification
-- [🔄 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md) — Change windows and critical time periods
-- [🆘 Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Disaster_Recovery_Plan.md) — Rollback procedures and recovery integration
+- [📊 Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Assessment_Methodology.md) — Systematic risk evaluation for change classification
+- [🔄 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md) — Change windows and critical time periods
+- [🆘 Disaster Recovery Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Disaster_Recovery_Plan.md) — Rollback procedures and recovery integration
 
 ### Technical Implementation
-- [🛡️ Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Secure_Development_Policy.md) — Testing requirements and CI/CD security gates
-- [💻 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md) — Systems inventory and change impact assessment
-- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Plan.md) — Emergency change procedures
+- [🛡 Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md) — Testing requirements and CI/CD security gates
+- [💻 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md) — Systems inventory and change impact assessment
+- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md) — Emergency change procedures
 
 ## Compliance Mapping
 

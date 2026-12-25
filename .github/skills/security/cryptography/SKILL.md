@@ -8,7 +8,7 @@ license: Apache-2.0
 
 ## Purpose
 
-This skill enforces cryptographic requirements as defined in the [Hack23 ISMS Cryptographic Controls Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Cryptographic_Controls_Policy.md). It ensures that all cryptographic operations use approved algorithms and follow best practices for key management.
+This skill enforces cryptographic requirements as defined in the [Hack23 ISMS Cryptographic Controls Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Cryptography_Policy.md). It ensures that all cryptographic operations use approved algorithms and follow best practices for key management.
 
 ## Rules
 
@@ -35,7 +35,7 @@ This skill enforces cryptographic requirements as defined in the [Hack23 ISMS Cr
 - **bcrypt** (cost factor 12 minimum)
 - **scrypt**
 - **Argon2id** (preferred)
-- **PBKDF2** with SHA-256, minimum 100,000 iterations
+- **PBKDF2** with HMAC-SHA256, minimum 600,000 iterations (OWASP; only when Argon2id/scrypt/bcrypt are unavailable, e.g. FIPS)
 
 **Message Authentication - MUST USE:**
 - **HMAC-SHA256** (minimum)
@@ -95,7 +95,12 @@ TLS_CHACHA20_POLY1305_SHA256
   - TLS certificates: Annually or before expiry
   - Symmetric keys: Annually for CONFIDENTIAL data, quarterly for RESTRICTED
   - API keys: Annually or on compromise
-  - Passwords: 90 days for privileged accounts
+  - Passwords: no periodic expiry (NIST SP 800-63B); force a change only on
+    evidence or suspicion of compromise. Instead require a minimum length
+    (15+ characters for single-factor, 8+ with MFA), screen against
+    breached-password lists, and enforce MFA (phishing-resistant for privileged accounts)
+  - Privileged/service account secrets that are not human passwords: rotate
+    on a schedule (e.g. 90 days) or use short-lived credentials
 - Destroy keys securely when no longer needed
 - Log key lifecycle events (creation, rotation, destruction)
 - Separate key generation from key usage
@@ -229,15 +234,20 @@ function encrypt(plaintext, key) {
 }
 
 function decrypt(encrypted, key) {
-  // Create decipher
-  const decipher = crypto.createDecipheriv(
-    'aes-256-gcm',
-    key,
-    Buffer.from(encrypted.iv, 'hex')
-  );
+  const iv = Buffer.from(encrypted.iv, 'hex');
+  const authTag = Buffer.from(encrypted.authTag, 'hex');
+  // Reject truncated/oversized IVs and tags (truncated GCM tags weaken integrity)
+  if (iv.length !== 12 || authTag.length !== 16) {
+    throw new Error('Invalid IV or authentication tag length');
+  }
+
+  // Create decipher, pinning the expected tag length
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, {
+    authTagLength: 16
+  });
   
   // Set authentication tag
-  decipher.setAuthTag(Buffer.from(encrypted.authTag, 'hex'));
+  decipher.setAuthTag(authTag);
   
   // Decrypt
   let plaintext = decipher.update(encrypted.ciphertext, 'hex', 'utf8');
@@ -251,10 +261,8 @@ const key = crypto.randomBytes(32); // 256 bits
 
 // Usage
 const encrypted = encrypt('Sensitive data', key);
-console.log('Encrypted:', encrypted);
-
 const decrypted = decrypt(encrypted, key);
-console.log('Decrypted:', decrypted);
+// Never log keys, plaintext or decrypted values.
 
 // BAD: Using deprecated algorithm
 function encryptBad(plaintext, key) {
@@ -281,13 +289,11 @@ async function verifyPassword(password, hash) {
   return await bcrypt.compare(password, hash);
 }
 
-// Usage
-const password = 'MySecurePassword123!';
-const hash = await hashPassword(password);
-console.log('Hash:', hash);
-
+// Usage (inside an async request handler) — read the password at runtime;
+// never hardcode passwords in source code, tests or examples
+const password = req.body.password;
+const hash = await hashPassword(password);   // store in the DB; never log it
 const isValid = await verifyPassword(password, hash);
-console.log('Valid:', isValid);
 
 // BAD: Using weak hashing
 function hashPasswordBad(password) {
@@ -408,22 +414,22 @@ const crypto = require('crypto');
 
 // Derive encryption key from password
 function deriveKey(password, salt, keyLength = 32) {
-  // Use PBKDF2 with SHA-256, 100,000 iterations minimum
+  // PBKDF2-HMAC-SHA256 with >= 600,000 iterations (OWASP).
+  // Prefer Argon2id or crypto.scrypt when FIPS is not required.
   return crypto.pbkdf2Sync(
     password,
     salt,
-    100000, // iterations (minimum)
+    600000, // iterations (OWASP minimum for PBKDF2-SHA256)
     keyLength,
     'sha256'
   );
 }
 
-// Usage
-const password = 'UserPassword123!';
+// Usage — the password comes from the user at runtime; never hardcode it
+const password = req.body.password;
 const salt = crypto.randomBytes(16); // Store salt with encrypted data
 const key = deriveKey(password, salt, 32); // 256-bit key
-
-console.log('Derived key:', key.toString('hex'));
+// Never log derived keys (or any key material).
 
 // BAD: Weak key derivation
 function deriveKeyWeak(password) {
@@ -466,11 +472,16 @@ async function decryptFile(inputPath, outputPath, key) {
   
   // Extract IV, auth tag, and ciphertext
   const iv = encrypted.slice(0, 12);
-  const authTag = encrypted.slice(12, 28);
-  const ciphertext = encrypted.slice(28);
+  if (encrypted.length < 28) {
+    throw new Error('Encrypted file is truncated');
+  }
+  const authTag = encrypted.subarray(12, 28);
+  const ciphertext = encrypted.subarray(28);
   
-  // Decrypt
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  // Decrypt (pin the 16-byte tag length)
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, {
+    authTagLength: 16
+  });
   decipher.setAuthTag(authTag);
   
   const plaintext = Buffer.concat([
@@ -544,9 +555,9 @@ function makeInsecureRequest(url) {
 
 ## Related ISMS Policies
 
-- **[Cryptographic Controls Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Cryptographic_Controls_Policy.md)** - Primary policy for cryptography
-- **[Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Classification_Policy.md)** - Data classification and encryption requirements
-- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Secure_Development_Policy.md)** - Cryptographic implementation in code
+- **[Cryptographic Controls Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Cryptography_Policy.md)** - Primary policy for cryptography
+- **[Data Classification Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Data_Classification_Policy.md)** - Data classification and encryption requirements
+- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md)** - Cryptographic implementation in code
 
 ## Related Documentation
 

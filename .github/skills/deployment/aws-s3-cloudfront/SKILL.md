@@ -15,26 +15,35 @@ Defines secure configuration and deployment practices for static websites using 
 ### S3 Bucket Configuration
 
 **MUST:**
-- Block all public access (use CloudFront Origin Access Identity)
+- Block all public access (serve only through CloudFront Origin Access Control, OAC)
 - Enable versioning
 - Enable server-side encryption (AES-256)
 - Enable access logging
 - Set lifecycle policies for old versions
 - Use least-privilege IAM policies
 
-**Example Bucket Policy:**
+**Example Bucket Policy (OAC):**
+
+Grant read access to the CloudFront service principal **only** for your own
+distribution: the `AWS:SourceArn` condition is mandatory. Without it, any
+CloudFront distribution in any AWS account could read the bucket.
 ```json
 {
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "AllowCloudFrontOAI",
+      "Sid": "AllowCloudFrontServicePrincipalReadOnly",
       "Effect": "Allow",
       "Principal": {
-        "AWS": "arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity EXAMPLE"
+        "Service": "cloudfront.amazonaws.com"
       },
       "Action": "s3:GetObject",
-      "Resource": "arn:aws:s3:::your-bucket-name/*"
+      "Resource": "arn:aws:s3:::your-bucket-name/*",
+      "Condition": {
+        "StringEquals": {
+          "AWS:SourceArn": "arn:aws:cloudfront::111122223333:distribution/EDFDVBD6EXAMPLE"
+        }
+      }
     }
   ]
 }
@@ -49,7 +58,7 @@ Defines secure configuration and deployment practices for static websites using 
 - Configure custom SSL certificate (ACM)
 - Set appropriate cache TTLs
 - Enable gzip/Brotli compression
-- Use Origin Access Identity (OAI) for S3
+- Use Origin Access Control (OAC, signing `sigv4`, behavior `always`) for S3; do not use the legacy Origin Access Identity (OAI)
 - Configure custom error pages
 
 **Security Headers (Lambda@Edge or CloudFront Functions):**
@@ -62,12 +71,18 @@ function handler(event) {
   headers['strict-transport-security'] = {
     value: 'max-age=31536000; includeSubDomains; preload'
   };
+  // NEVER allow 'unsafe-inline' in script-src: it disables CSP's XSS protection.
+  // Move scripts to external .js files; for an inline script that must stay,
+  // allow it by hash ('sha256-<base64-hash-of-script-body>', generated at build
+  // time). Static S3 sites cannot use per-request nonces, so prefer hashes.
   headers['content-security-policy'] = {
-    value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'"
+    value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
   };
   headers['x-content-type-options'] = { value: 'nosniff' };
   headers['x-frame-options'] = { value: 'SAMEORIGIN' };
-  headers['x-xss-protection'] = { value: '1; mode=block' };
+  // X-XSS-Protection is deprecated: the legacy XSS auditor it enabled could itself
+  // be abused to leak data. Disable it explicitly and rely on the CSP above.
+  headers['x-xss-protection'] = { value: '0' };
   headers['referrer-policy'] = { value: 'strict-origin-when-cross-origin' };
   headers['permissions-policy'] = { value: 'geolocation=(), microphone=(), camera=()' };
   

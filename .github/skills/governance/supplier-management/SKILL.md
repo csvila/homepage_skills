@@ -1,7 +1,8 @@
 ---
+name: supplier-management
+description: Supplier and third-party risk management covering due diligence, DPA and contract obligations, security posture scoring, and SLA monitoring
 license: Apache-2.0
 skill_category: governance
-skill_name: supplier-management
 difficulty: advanced
 tags: [supplier-management, third-party-risk, vendor-security, due-diligence, sla, supply-chain]
 related_policies:
@@ -23,7 +24,7 @@ compliance_frameworks:
 
 This skill defines **systematic supplier and third-party risk management** for evaluating vendor security posture, conducting due diligence assessments, managing contractual obligations, and monitoring ongoing compliance. Supplier management extends the organization's security perimeter to include external parties who process data or provide critical services.
 
-Based on the [Supplier Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/SUPPLIER.md) from Hack23 AB's ISMS framework, this skill demonstrates how **automated vendor risk assessment directly enables supply chain security and regulatory compliance**—serving as competitive advantage for cybersecurity consulting methodologies.
+Based on the [Supplier Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/SUPPLIER.md) from Hack23 AB's ISMS framework, this skill demonstrates how **automated vendor risk assessment directly enables supply chain security and regulatory compliance**—serving as competitive advantage for cybersecurity consulting methodologies.
 
 ## Rules (Supplier Management MUST/MUST NOT)
 
@@ -42,7 +43,7 @@ Based on the [Supplier Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/S
   - 🔍 **Financial Stability**: Credit rating, business continuity capability
   - 📊 **Compliance Verification**: GDPR, ISO certifications, industry regulations
   - 🎯 **References**: Customer testimonials, security incident history
-  - 🛡️ **Insurance Coverage**: Cyber liability, errors & omissions
+  - 🛡 **Insurance Coverage**: Cyber liability, errors & omissions
   - 📝 **Data Processing Addendum (DPA)**: GDPR Article 28 compliance
 
 #### Contractual Requirements
@@ -53,7 +54,7 @@ Based on the [Supplier Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/S
   - 📋 **Data Protection**: Data residency, sub-processor notification, deletion
   - 🚨 **Breach Notification**: 24-hour notification requirement
   - 📅 **Contract Renewal**: Annual security reassessment
-  - ⚖️ **Liability**: Financial caps, indemnification clauses
+  - ⚖ **Liability**: Financial caps, indemnification clauses
 
 #### Ongoing Monitoring
 - **MUST monitor supplier compliance**:
@@ -71,7 +72,7 @@ Based on the [Supplier Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/S
   - 🔍 **Final Audit**: Verify data deletion compliance
   - 📝 **Documentation**: Offboarding checklist and sign-off
 
-### ⚠️ MUST NOT: Prohibited Supplier Management Practices
+### ⚠ MUST NOT: Prohibited Supplier Management Practices
 
 #### Unauthorized Suppliers
 - **MUST NOT engage suppliers without**:
@@ -146,7 +147,7 @@ Based on the [Supplier Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/S
 - ✅ **Encryption**: AES-256 at rest, TLS 1.3 in transit
 - ✅ **Network Security**: Microsegmentation, IDS/IPS, DDoS protection
 - ✅ **Physical Security**: ISO 27001-certified datacenters (Tier III+)
-- ⚠️ **Patching**: 30-day SLA (prefer 14 days for critical)
+- ⚠ **Patching**: 30-day SLA (prefer 14 days for critical)
 
 **Detective Controls** (Score: 90/100):
 - ✅ **Logging**: Centralized SIEM, 1-year retention
@@ -292,7 +293,6 @@ General liability cap: €1M per incident (€3M aggregate annual)
 from dataclasses import dataclass
 from typing import List, Dict, Optional
 from datetime import datetime, timedelta
-import requests
 
 @dataclass
 class SupplierCertification:
@@ -301,6 +301,18 @@ class SupplierCertification:
     issuer: str
     valid_until: datetime
     verification_url: Optional[str] = None
+    # Set ONLY after a human has confirmed the certificate with the issuing
+    # body (e.g. certification body's public register, or the SOC 2 report
+    # obtained directly from the auditor). Supplier self-declaration is not
+    # verification.
+    verified_with_issuer: bool = False
+    verified_by: Optional[str] = None
+    verified_at: Optional[datetime] = None
+    
+    def is_valid(self, now: Optional[datetime] = None) -> bool:
+        """Count a certificate only if it is unexpired AND issuer-verified"""
+        now = now or datetime.utcnow()
+        return self.verified_with_issuer and self.valid_until >= now
 
 @dataclass
 class SupplierSLA:
@@ -408,13 +420,14 @@ class SupplierAssessment:
         if 'EU' in self.data_residency or 'Sweden' in self.data_residency:
             score += 20
         
-        # Security certifications
-        cert_names = [c.name for c in self.certifications]
-        if 'ISO 27001' in ' '.join(cert_names):
+        # Security certifications: expired or unverified certificates are
+        # discarded (they give no assurance and must not raise the score)
+        valid_certs = [c.name for c in self.certifications if c.is_valid()]
+        if any(name.startswith('ISO 27001') for name in valid_certs):
             score += 25
-        if 'SOC 2' in ' '.join(cert_names):
+        if any(name.startswith('SOC 2') for name in valid_certs):
             score += 15
-        if 'PCI-DSS' in ' '.join(cert_names):
+        if any(name.startswith('PCI-DSS') for name in valid_certs):
             score += 10
         
         return min(100, score)
@@ -476,9 +489,16 @@ assessment = SupplierAssessment(
     data_classification='critical',
     contract_value_annual=120000,
     certifications=[
-        SupplierCertification('ISO 27001:2022', 'BSI', datetime(2027, 3, 15)),
-        SupplierCertification('SOC 2 Type II', 'EY', datetime(2026, 12, 1)),
-        SupplierCertification('PCI-DSS Level 1', 'QSA', datetime(2026, 8, 30))
+        # Verified against BSI's public certificate register -> counts
+        SupplierCertification('ISO 27001:2022', 'BSI', datetime(2027, 3, 15),
+                              verified_with_issuer=True, verified_by='security-architect',
+                              verified_at=datetime(2026, 2, 10)),
+        # Expired -> discarded by is_valid(); request the current report
+        SupplierCertification('SOC 2 Type II', 'EY', datetime(2026, 12, 1),
+                              verified_with_issuer=True, verified_by='security-architect',
+                              verified_at=datetime(2026, 2, 10)),
+        # Not yet verified with the QSA -> discarded until verified
+        SupplierCertification('PCI-DSS Level 1', 'QSA', datetime(2027, 8, 30))
     ],
     security_score=90,
     preventive_controls_score=85,
@@ -723,7 +743,11 @@ def send_sla_violation_alert(supplier: Dict, violations: List[Dict]):
     """Send SNS alert for SLA violations"""
     sns = boto3.client('sns')
     
-    severity = max([v['severity'] for v in violations])
+    # Rank severities numerically: max() on strings is alphabetical
+    # ('MEDIUM' > 'HIGH') and would silently downgrade the alert
+    severity_rank = {'LOW': 1, 'MEDIUM': 2, 'HIGH': 3, 'CRITICAL': 4}
+    severity = max((v['severity'] for v in violations),
+                   key=lambda s: severity_rank.get(s, 0))
     
     message = f"""
 SLA VIOLATION DETECTED
@@ -754,7 +778,7 @@ Next Review: {supplier.get('next_review_date', 'Not scheduled')}
     
     sns.publish(
         TopicArn='arn:aws:sns:eu-west-1:123456789012:SupplierManagement',
-        Subject=f'{"🔴" if severity == "HIGH" else "⚠️"} SLA Violation: {supplier["supplier_name"]}',
+        Subject=f'{"🔴" if severity == "HIGH" else "⚠"} SLA Violation: {supplier["supplier_name"]}',
         Message=message
     )
 
@@ -884,9 +908,58 @@ def publish_sla_metrics(cloudwatch, supplier_id: str, violations: List[Dict]):
       "Next": "VerifyDeletionCertificate"
     },
     "VerifyDeletionCertificate": {
+      "Comment": "Automated PRE-CHECK only (signature + content). It never marks the certificate as accepted.",
       "Type": "Task",
       "Resource": "arn:aws:lambda:eu-west-1:123456789012:function:VerifyDeletionCertificate",
-      "Next": "UpdateSupplierRegister"
+      "ResultPath": "$.verification",
+      "Next": "PreCheckPassed"
+    },
+    "PreCheckPassed": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.verification.precheck_passed",
+          "BooleanEquals": true,
+          "Next": "DpoCertificateReview"
+        }
+      ],
+      "Default": "EscalateInvalidCertificate"
+    },
+    "DpoCertificateReview": {
+      "Comment": "Human-in-the-loop: the DPO reviews the signed certificate and approves before the supplier is marked as offboarded.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:eu-west-1:123456789012:function:RequestDpoCertificateReview",
+        "Payload": {
+          "taskToken.$": "$$.Task.Token",
+          "supplier_id.$": "$.supplier_id",
+          "verification.$": "$.verification"
+        }
+      },
+      "ResultPath": "$.dpo_review",
+      "TimeoutSeconds": 1209600,
+      "Catch": [
+        { "ErrorEquals": ["States.ALL"], "Next": "EscalateInvalidCertificate" }
+      ],
+      "Next": "DpoDecision"
+    },
+    "DpoDecision": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.dpo_review.decision",
+          "StringEquals": "approved",
+          "Next": "UpdateSupplierRegister"
+        }
+      ],
+      "Default": "EscalateInvalidCertificate"
+    },
+    "EscalateInvalidCertificate": {
+      "Comment": "Certificate invalid, rejected or review timed out: escalate (request corrected certificate / contractual remedies). Supplier stays NOT offboarded.",
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:eu-west-1:123456789012:function:EscalateDeletionCertificate",
+      "End": true
     },
     "UpdateSupplierRegister": {
       "Type": "Task",
@@ -907,112 +980,90 @@ def publish_sla_metrics(cloudwatch, supplier_id: str, violations: List[Dict]):
 # lambda_verify_data_deletion.py
 import boto3
 import json
+import logging
+import re
+import uuid
 from datetime import datetime
+
+logger = logging.getLogger()
+CERT_BUCKET = 'hack23-supplier-documents'
+SUPPLIER_ID_RE = re.compile(r'^SUP-\d{4}-\d{3,4}$')
 
 def lambda_handler(event, context):
     """
-    Verify supplier data deletion certificate
-    Ensure GDPR Article 17 compliance
+    Automated PRE-CHECK of a supplier data deletion certificate (GDPR Art. 17).
+    
+    This function NEVER marks the certificate as accepted. Substring checks
+    ("CEO", "certify", "deleted"...) prove nothing — anyone can type them.
+    Acceptance requires (1) a valid digital signature from the supplier's
+    authorized signatory and (2) DPO review/approval (see state machine).
     """
     
-    supplier_id = event['supplier_id']
-    certificate_s3_key = event.get('certificate_s3_key')
+    supplier_id = str(event.get('supplier_id', ''))
+    certificate_s3_key = str(event.get('certificate_s3_key', ''))
+    correlation_id = str(uuid.uuid4())
+    
+    if not SUPPLIER_ID_RE.fullmatch(supplier_id):
+        return {'precheck_passed': False, 'errors': ['Invalid supplier_id']}
+    
+    # The certificate must live under this supplier's own prefix (prevents
+    # pointing the check at another supplier's or an attacker-uploaded file)
+    expected_prefix = f'suppliers/{supplier_id}/deletion-certificates/'
+    if (not certificate_s3_key.startswith(expected_prefix)
+            or '..' in certificate_s3_key
+            or not certificate_s3_key.endswith('.pdf')):
+        return {'precheck_passed': False, 'errors': ['Certificate key outside the supplier prefix']}
     
     s3 = boto3.client('s3')
-    dynamodb = boto3.resource('dynamodb')
-    supplier_table = dynamodb.Table('SupplierRegister')
-    
-    if not certificate_s3_key:
-        return {
-            'statusCode': 400,
-            'error': 'No deletion certificate provided',
-            'action': 'Request certificate from supplier'
-        }
-    
-    # Download certificate from S3
     try:
-        certificate_obj = s3.get_object(
-            Bucket='hack23-supplier-documents',
-            Key=certificate_s3_key
-        )
-        certificate_content = certificate_obj['Body'].read().decode('utf-8')
-    except Exception as e:
-        return {
-            'statusCode': 500,
-            'error': f'Failed to retrieve certificate: {str(e)}'
-        }
-    
-    # Validate certificate contents
-    validation_result = validate_deletion_certificate(
-        certificate_content,
-        supplier_id
-    )
-    
-    if validation_result['valid']:
-        # Update supplier register
-        supplier_table.update_item(
-            Key={'supplier_id': supplier_id},
-            UpdateExpression='SET contract_status = :status, data_deletion_certified = :cert, offboarding_date = :date',
-            ExpressionAttributeValues={
-                ':status': 'offboarded',
-                ':cert': True,
-                ':date': datetime.utcnow().isoformat()
-            }
-        )
-        
-        # Notify compliance team
-        sns = boto3.client('sns')
-        sns.publish(
-            TopicArn='arn:aws:sns:eu-west-1:123456789012:ComplianceTeam',
-            Subject=f'✅ Supplier Offboarding Complete: {supplier_id}',
-            Message=json.dumps({
-                'supplier_id': supplier_id,
-                'offboarding_date': datetime.utcnow().isoformat(),
-                'data_deletion_certified': True,
-                'certificate_location': certificate_s3_key,
-                'validation_method': 'NIST SP 800-88 Rev. 1'
-            }, indent=2)
-        )
-        
-        return {
-            'statusCode': 200,
-            'data_deletion_certified': True,
-            'offboarding_complete': True
-        }
-    else:
-        # Escalate invalid certificate
-        return {
-            'statusCode': 400,
-            'data_deletion_certified': False,
-            'validation_errors': validation_result['errors'],
-            'action': 'Request corrected certificate'
-        }
-
-def validate_deletion_certificate(certificate: str, supplier_id: str) -> dict:
-    """Validate data deletion certificate contents"""
-    
-    required_elements = [
-        'NIST SP 800-88',  # Deletion standard
-        supplier_id,  # Supplier identification
-        'certify',  # Certification statement
-        'deleted',  # Deletion confirmation
-        datetime.utcnow().strftime('%Y')  # Current year
-    ]
+        pdf_bytes = s3.get_object(Bucket=CERT_BUCKET, Key=certificate_s3_key)['Body'].read()
+    except Exception:
+        logger.exception('Certificate retrieval failed (correlation_id=%s)', correlation_id)
+        # Generic message to the caller; details stay in CloudWatch
+        return {'precheck_passed': False, 'errors': ['Certificate could not be retrieved'],
+                'correlation_id': correlation_id}
     
     errors = []
     
-    for element in required_elements:
-        if element not in certificate:
-            errors.append(f"Missing required element: {element}")
+    # 1. Cryptographic check: PAdES / qualified electronic signature (eIDAS)
+    #    validated against trusted roots, signer bound to the supplier's
+    #    authorized signatory registered in the contract.
+    sig = verify_pdf_signature(pdf_bytes)  # e.g. pyHanko with the EU Trusted List
+    if not sig['valid']:
+        errors.append('Digital signature missing or invalid')
+    elif sig['signer_id'] not in get_authorized_signatories(supplier_id):
+        errors.append('Signer is not an authorized signatory for this supplier')
     
-    # Check for authorized signatory
-    if not any(title in certificate for title in ['CEO', 'CTO', 'DPO', 'CISO']):
-        errors.append("Certificate not signed by authorized executive")
+    # 2. Content sanity checks (supporting evidence only, never sufficient alone)
+    text = extract_pdf_text(pdf_bytes)
+    for element in ['NIST SP 800-88', supplier_id]:
+        if element not in text:
+            errors.append(f'Missing required element: {element}')
+    
+    # Record the pre-check result; acceptance happens only after DPO approval
+    dynamodb = boto3.resource('dynamodb')
+    dynamodb.Table('SupplierRegister').update_item(
+        Key={'supplier_id': supplier_id},
+        UpdateExpression='SET deletion_certificate_status = :st, deletion_certificate_key = :key',
+        ExpressionAttributeValues={
+            ':st': 'pending-dpo-review' if not errors else 'precheck-failed',
+            ':key': certificate_s3_key
+        }
+    )
     
     return {
-        'valid': len(errors) == 0,
-        'errors': errors
+        'precheck_passed': not errors,
+        'errors': errors,
+        'signer': sig.get('signer_id'),
+        'signed_at': sig.get('signing_time'),
+        'certificate_location': certificate_s3_key,
+        'checked_at': datetime.utcnow().isoformat()
     }
+
+# Marking the supplier as offboarded (contract_status='offboarded',
+# data_deletion_certified=True, certified_by=<DPO identity>) is done by the
+# UpdateSupplierRegister step, which runs ONLY after DpoCertificateReview
+# returns decision == "approved".
 ```
 
 ### Example 4: Supplier Risk Dashboard (Grafana)
@@ -1108,19 +1159,18 @@ def validate_deletion_certificate(certificate: str, supplier_id: str) -> dict:
 ## Related ISMS Policies
 
 ### Core Supplier Management Framework
-- [🤝 Supplier Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/SUPPLIER.md) — Complete supplier lifecycle and risk management
-- [📋 Third-Party Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Third_Party_Management_Policy.md) — Vendor selection and oversight procedures
-- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md) — Security governance framework
+- [🤝 Supplier Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/SUPPLIER.md) — Complete supplier lifecycle and risk management
+- [📋 Third-Party Management Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Third_Party_Management.md) — Vendor selection and oversight procedures
+- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md) — Security governance framework
 
 ### Risk and Compliance
-- [📊 Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Assessment_Methodology.md) — Supplier risk evaluation framework
-- [🛡️ Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Privacy_Policy.md) — GDPR Article 28 processor requirements
-- [📝 Data Processing Agreement Template](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Data_Processing_Agreement_Template.md) — Standard DPA clauses
+- [📊 Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Assessment_Methodology.md) — Supplier risk evaluation framework
+- [🛡 Privacy Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Privacy_Policy.md) — GDPR Article 28 processor requirements
 
 ### Operational Integration
-- [🔄 Change Management](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Change_Management.md) — Supplier-initiated changes
-- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Plan.md) — Supplier breach notification
-- [🆘 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md) — Supplier dependency management
+- [🔄 Change Management](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Change_Management.md) — Supplier-initiated changes
+- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md) — Supplier breach notification
+- [🆘 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md) — Supplier dependency management
 
 ## Compliance Mapping
 

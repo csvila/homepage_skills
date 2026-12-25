@@ -1,7 +1,8 @@
 ---
+name: risk-register
+description: Risk register management with treatment plans, risk owners, control effectiveness monitoring, quarterly reviews, and OAuth2-protected register API
 license: Apache-2.0
 skill_category: governance
-skill_name: risk-register
 difficulty: intermediate
 tags: [risk-register, risk-tracking, risk-treatment, risk-monitoring, quarterly-review]
 related_policies:
@@ -23,7 +24,7 @@ compliance_frameworks:
 
 This skill defines **comprehensive risk register management** for tracking identified risks, documenting treatment plans, monitoring control effectiveness, and reporting risk posture to stakeholders. The risk register serves as the central repository connecting risk assessments to actionable treatment strategies with clear ownership and accountability.
 
-Based on the [Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Register.md) from Hack23 AB's ISMS framework, this skill demonstrates how **structured risk tracking directly enables executive visibility and compliance reporting**—serving as competitive advantage for cybersecurity consulting methodologies.
+Based on the [Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Register.md) from Hack23 AB's ISMS framework, this skill demonstrates how **structured risk tracking directly enables executive visibility and compliance reporting**—serving as competitive advantage for cybersecurity consulting methodologies.
 
 ## Rules (Risk Register MUST/MUST NOT)
 
@@ -35,9 +36,9 @@ Based on the [Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Ris
   - 📝 Risk description and business context
   - 🎯 Affected assets and systems
   - 📊 Inherent risk score (before controls)
-  - 🛡️ Existing controls and effectiveness
+  - 🛡 Existing controls and effectiveness
   - 📉 Residual risk score (after controls)
-  - ⚠️ Risk treatment strategy (Accept/Mitigate/Transfer/Avoid)
+  - ⚠ Risk treatment strategy (Accept/Mitigate/Transfer/Avoid)
   - 👥 Risk owner and accountability
   - 📅 Review dates and status
   - 💰 Financial impact estimates
@@ -48,9 +49,9 @@ Based on the [Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Ris
   - 📊 **Assessed**: Likelihood and impact evaluated
   - ✅ **Approved**: Treatment plan approved by risk owner
   - 🔄 **In Treatment**: Controls being implemented
-  - ✔️ **Mitigated**: Controls implemented and verified
+  - ✔ **Mitigated**: Controls implemented and verified
   - 🔒 **Closed**: Risk accepted or resolved
-  - 👁️ **Monitoring**: Ongoing surveillance
+  - 👁 **Monitoring**: Ongoing surveillance
 
 #### Treatment Plan Documentation
 - **MUST document treatment plans** with:
@@ -78,7 +79,7 @@ Based on the [Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Ris
   - 💰 Treatment budget status and ROI
   - ✅ Regulatory compliance status
 
-### ⚠️ MUST NOT: Prohibited Risk Register Practices
+### ⚠ MUST NOT: Prohibited Risk Register Practices
 
 #### Incomplete Risk Documentation
 - **MUST NOT maintain risk register without**:
@@ -148,18 +149,18 @@ data loss. Recent intelligence indicates increased targeting of companies in our
 ✅ Email filtering (Proofpoint) - blocks 95% phishing attempts
 ✅ Endpoint antivirus (CrowdStrike) - 80% deployment
 ✅ Network firewalls (Palo Alto) - perimeter protection
-⚠️ Limited network segmentation
-⚠️ No privileged access management (PAM)
+⚠ Limited network segmentation
+⚠ No privileged access management (PAM)
 
 **Detective Controls**:
 ✅ SIEM logging (Splunk) - 30-day retention
 ✅ Daily backup monitoring
-⚠️ Limited user behavior analytics
+⚠ Limited user behavior analytics
 
 **Corrective Controls**:
 ✅ Daily backups - RPO 24h, RTO 4h
 ✅ Incident response plan documented
-⚠️ No tested recovery procedures
+⚠ No tested recovery procedures
 
 **Control Effectiveness**: 60%
 
@@ -170,7 +171,7 @@ data loss. Recent intelligence indicates increased targeting of companies in our
 
 ### Risk Treatment Plan
 
-**Treatment Strategy**: ⚠️ MITIGATE - Reduce to acceptable level
+**Treatment Strategy**: ⚠ MITIGATE - Reduce to acceptable level
 
 **Treatment Actions**:
 1. **Network Segmentation** (Priority 1)
@@ -213,7 +214,7 @@ Month 7+: Ongoing exercises and monitoring
 
 **Last Review**: 2026-02-15
 **Next Review**: 2026-03-15
-**Risk Trend**: ↘️ Decreasing (treatment in progress)
+**Risk Trend**: ↘ Decreasing (treatment in progress)
 
 ### Risk Ownership
 
@@ -233,8 +234,8 @@ Month 7+: Ongoing exercises and monitoring
 ### Related Documentation
 - [Risk Assessment: RA-2026-0034](link)
 - [Incident Response Playbook: Ransomware](link)
-- [Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md)
-- [Backup and Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Backup_and_Recovery_Policy.md)
+- [Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md)
+- [Backup and Recovery Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Backup_Recovery_Policy.md)
 ```
 
 **DynamoDB Risk Register Schema**:
@@ -342,7 +343,7 @@ risk_entry_example = {
     ],
     
     # Ownership
-    'risk_owner': 'CTO',
+    'risk_owner': 'cto',  # owner ID: ^[a-z0-9-]{1,64}$
     'treatment_lead': 'security-architect',
     'business_impact_owner': 'CEO',
     
@@ -378,12 +379,41 @@ risk_entry_example = {
 # lambda_risk_register_automation.py
 import boto3
 import json
+import re
 from datetime import datetime, timedelta
 from decimal import Decimal
+from botocore.exceptions import ClientError
 
 dynamodb = boto3.resource('dynamodb')
 sns = boto3.client('sns')
 risk_table = dynamodb.Table('RiskRegister')
+
+# Attributes written by THIS Lambda. A MODIFY event that changes only these
+# was caused by the automation itself and must be ignored, otherwise every
+# write re-triggers the stream (infinite recursion / cost DoS).
+AUTOMATION_OWNED_ATTRIBUTES = {'risk_trend', 'next_review_date'}
+
+# risk_owner is an editable register field: never build an ARN from it.
+# Map validated owner IDs to pre-provisioned topics; unknown owners fall
+# back to the risk management team.
+RISK_OWNER_ID_PATTERN = re.compile(r'^[a-z0-9-]{1,64}$')
+RISK_OWNER_TOPICS = {
+    'cto': 'arn:aws:sns:eu-west-1:123456789012:RiskOwner-cto',
+    'ceo': 'arn:aws:sns:eu-west-1:123456789012:RiskOwner-ceo',
+    'dev-lead': 'arn:aws:sns:eu-west-1:123456789012:RiskOwner-dev-lead',
+}
+DEFAULT_RISK_TOPIC = 'arn:aws:sns:eu-west-1:123456789012:RiskManagementTeam'
+
+def resolve_owner_topic(risk_owner: str) -> str:
+    """Return the allowlisted SNS topic for a risk owner"""
+    if not RISK_OWNER_ID_PATTERN.fullmatch(risk_owner or ''):
+        return DEFAULT_RISK_TOPIC
+    return RISK_OWNER_TOPICS.get(risk_owner, DEFAULT_RISK_TOPIC)
+
+def changed_only_automation_attributes(old_risk: dict, new_risk: dict) -> bool:
+    changed = {k for k in set(old_risk) | set(new_risk)
+               if old_risk.get(k) != new_risk.get(k)}
+    return bool(changed) and changed <= AUTOMATION_OWNED_ATTRIBUTES
 
 def lambda_handler(event, context):
     """
@@ -395,6 +425,11 @@ def lambda_handler(event, context):
         if record['eventName'] in ['INSERT', 'MODIFY']:
             new_risk = record['dynamodb']['NewImage']
             old_risk = record['dynamodb'].get('OldImage', {})
+            
+            # Recursion guard: skip events produced by our own writes
+            if record['eventName'] == 'MODIFY' and \
+                    changed_only_automation_attributes(old_risk, new_risk):
+                continue
             
             risk_id = new_risk['risk_id']['S']
             
@@ -423,7 +458,7 @@ def check_status_transition(risk_id: str, old_risk: dict, new_risk: dict):
         risk_owner = new_risk.get('risk_owner', {}).get('S', 'unknown')
         
         sns.publish(
-            TopicArn=f'arn:aws:sns:eu-west-1:123456789012:RiskOwner-{risk_owner}',
+            TopicArn=resolve_owner_topic(risk_owner),
             Subject=f'Risk Status Change: {risk_id}',
             Message=json.dumps({
                 'risk_id': risk_id,
@@ -452,7 +487,7 @@ def check_review_schedule(risk_id: str, risk: dict):
             # Review overdue - escalate
             risk_owner = risk.get('risk_owner', {}).get('S', 'unknown')
             
-            severity = '🔴 CRITICAL' if residual_score >= 15 else '⚠️ WARNING'
+            severity = '🔴 CRITICAL' if residual_score >= 15 else '⚠ WARNING'
             
             sns.publish(
                 TopicArn='arn:aws:sns:eu-west-1:123456789012:RiskManagementTeam',
@@ -510,12 +545,18 @@ def update_risk_trend(risk_id: str, risk: dict):
                 'decreasing' if scores[0] < scores[-1] else \
                 'stable'
         
-        # Update trend in risk register
-        risk_table.update_item(
-            Key={'risk_id': risk_id, 'status_date': risk['status_date']['S']},
-            UpdateExpression='SET risk_trend = :trend',
-            ExpressionAttributeValues={':trend': trend}
-        )
+        # Update trend in risk register ONLY if it actually changed, so an
+        # unchanged trend never produces another stream event
+        try:
+            risk_table.update_item(
+                Key={'risk_id': risk_id, 'status_date': risk['status_date']['S']},
+                UpdateExpression='SET risk_trend = :trend',
+                ConditionExpression='attribute_not_exists(risk_trend) OR risk_trend <> :trend',
+                ExpressionAttributeValues={':trend': trend}
+            )
+        except ClientError as e:
+            if e.response['Error']['Code'] != 'ConditionalCheckFailedException':
+                raise  # trend unchanged -> nothing written, no new MODIFY
 
 def get_action_required(status: str) -> str:
     """Get action required for each status"""
@@ -809,19 +850,31 @@ if __name__ == "__main__":
 **API Gateway OpenAPI Specification**:
 ```yaml
 # risk-register-api.yaml
-openapi: 3.0.0
+openapi: 3.0.3
 info:
   title: Risk Register API
   version: 1.0.0
-  description: RESTful API for enterprise risk register management
+  description: |
+    RESTful API for enterprise risk register management.
+    SECURITY: every operation requires an authenticated caller (OAuth2 / Cognito)
+    and a role-based scope. Closing or accepting a risk requires the
+    `risks:approve` scope, held only by the CISO / risk committee — the author of
+    a change can never approve it. All requests are validated against strict
+    schemas (no unknown fields, bounded lengths, fixed ID format).
 
 servers:
   - url: https://api.hack23.com/v1/risk-register
 
+# Deny-by-default: applies to every operation unless overridden
+security:
+  - riskAuth: [risks:read]
+
 paths:
   /risks:
     get:
-      summary: List all risks
+      summary: List risks
+      security:
+        - riskAuth: [risks:read]
       parameters:
         - name: status
           in: query
@@ -834,6 +887,13 @@ paths:
             type: integer
             minimum: 1
             maximum: 25
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
       responses:
         '200':
           description: List of risks
@@ -844,11 +904,16 @@ paths:
                 properties:
                   risks:
                     type: array
+                    maxItems: 100
                     items:
                       $ref: '#/components/schemas/Risk'
-    
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
     post:
       summary: Create new risk
+      security:
+        - riskAuth: [risks:write]
       requestBody:
         required: true
         content:
@@ -857,21 +922,22 @@ paths:
               $ref: '#/components/schemas/RiskCreate'
       responses:
         '201':
-          description: Risk created
+          description: Risk created (status is always set server-side to "identified")
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Risk'
-  
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /risks/{riskId}:
+    parameters:
+      - $ref: '#/components/parameters/RiskId'
     get:
       summary: Get risk by ID
-      parameters:
-        - name: riskId
-          in: path
-          required: true
-          schema:
-            type: string
+      security:
+        - riskAuth: [risks:read]
       responses:
         '200':
           description: Risk details
@@ -879,15 +945,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Risk'
-    
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Not found
+
     put:
-      summary: Update risk
-      parameters:
-        - name: riskId
-          in: path
-          required: true
-          schema:
-            type: string
+      summary: Update risk content (cannot change status)
+      security:
+        - riskAuth: [risks:write]
       requestBody:
         required: true
         content:
@@ -901,19 +967,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Risk'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /risks/{riskId}/status:
+    parameters:
+      - $ref: '#/components/parameters/RiskId'
+    put:
+      summary: Change risk status (closing/accepting requires approver role)
+      description: |
+        Requires `risks:approve`. The backend MUST also verify that the caller
+        is not the risk's last modifier (segregation of duties) and MUST write
+        an audit record (who, when, previous/new status, justification).
+      security:
+        - riskAuth: [risks:approve]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status, justification]
+              properties:
+                status:
+                  type: string
+                  enum: [assessed, in-treatment, mitigated, closed]
+                justification:
+                  type: string
+                  minLength: 10
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Status changed
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
 components:
+  securitySchemes:
+    riskAuth:
+      type: oauth2
+      description: Amazon Cognito user pool (MFA enforced); scopes map to ISMS roles
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.hack23.com/oauth2/authorize
+          tokenUrl: https://auth.hack23.com/oauth2/token
+          scopes:
+            risks:read: Read the risk register
+            risks:write: Create and edit risks (risk owners, analysts)
+            risks:approve: Change status / accept / close risks (CISO, risk committee)
+
+  parameters:
+    RiskId:
+      name: riskId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^RR-\d{4}-\d{4}$'
+
+  responses:
+    BadRequest:
+      description: Request failed schema validation
+    Unauthorized:
+      description: Missing or invalid credentials
+    Forbidden:
+      description: Authenticated but lacking the required scope/role
+
   schemas:
     Risk:
       type: object
       properties:
         risk_id:
           type: string
+          pattern: '^RR-\d{4}-\d{4}$'
           example: "RR-2026-0015"
+          readOnly: true
         risk_title:
           type: string
+          maxLength: 200
         risk_description:
           type: string
+          maxLength: 5000
         inherent_score:
           type: integer
           minimum: 1
@@ -924,43 +1061,96 @@ components:
           maximum: 25
         risk_owner:
           type: string
+          pattern: '^[a-z0-9-]{1,64}$'
         status:
           type: string
           enum: [identified, assessed, in-treatment, mitigated, closed]
+          readOnly: true
         treatment_plan:
           $ref: '#/components/schemas/TreatmentPlan'
-    
+
+    RiskCreate:
+      type: object
+      additionalProperties: false
+      required: [risk_title, risk_description, inherent_score, risk_owner]
+      properties:
+        risk_title:
+          type: string
+          minLength: 5
+          maxLength: 200
+        risk_description:
+          type: string
+          maxLength: 5000
+        inherent_score:
+          type: integer
+          minimum: 1
+          maximum: 25
+        risk_owner:
+          type: string
+          pattern: '^[a-z0-9-]{1,64}$'
+
+    RiskUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:          # note: no `status` — use /risks/{riskId}/status
+        risk_title:
+          type: string
+          minLength: 5
+          maxLength: 200
+        risk_description:
+          type: string
+          maxLength: 5000
+        residual_score:
+          type: integer
+          minimum: 1
+          maximum: 25
+        treatment_plan:
+          $ref: '#/components/schemas/TreatmentPlan'
+
     TreatmentPlan:
       type: object
+      additionalProperties: false
       properties:
         strategy:
           type: string
           enum: [accept, mitigate, transfer, avoid]
         budget:
           type: number
+          minimum: 0
         timeline:
           type: string
+          maxLength: 200
         actions:
           type: array
+          maxItems: 50
           items:
             type: object
+            additionalProperties: false
+            properties:
+              description:
+                type: string
+                maxLength: 1000
+              due_date:
+                type: string
+                format: date
 ```
 
 ## Related ISMS Policies
 
 ### Core Risk Management Framework
-- [📋 Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Register.md) — Complete register structure and management procedures
-- [📊 Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Risk_Assessment_Methodology.md) — Risk scoring and evaluation framework
-- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md) — Risk governance and accountability
+- [📋 Risk Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Register.md) — Complete register structure and management procedures
+- [📊 Risk Assessment Methodology](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Risk_Assessment_Methodology.md) — Risk scoring and evaluation framework
+- [🔐 Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md) — Risk governance and accountability
 
 ### Asset and Context
-- [💼 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Asset_Register.md) — Asset identification for risk assessment
-- [🌐 External Stakeholder Registry](https://github.com/Hack23/ISMS-PUBLIC/blob/main/External_Stakeholder_Registry.md) — Regulatory risk context
+- [💼 Asset Register](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Asset_Register.md) — Asset identification for risk assessment
+- [🌐 External Stakeholder Registry](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/External_Stakeholder_Registry.md) — Regulatory risk context
 
 ### Operational Integration
-- [🔄 Change Management](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Change_Management.md) — Risk-based change approval
-- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Incident_Response_Plan.md) — Event-driven risk updates
-- [🆘 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Business_Continuity_Plan.md) — Business impact validation
+- [🔄 Change Management](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Change_Management.md) — Risk-based change approval
+- [🚨 Incident Response Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Incident_Response_Plan.md) — Event-driven risk updates
+- [🆘 Business Continuity Plan](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Business_Continuity_Plan.md) — Business impact validation
 
 ## Compliance Mapping
 

@@ -50,8 +50,17 @@ Ensure all user-supplied and external data is properly validated before processi
 
 **MUST:**
 - Set strict Content-Security-Policy headers
-- Avoid `unsafe-inline` and `unsafe-eval` in CSP directives where possible
+- Never use `unsafe-eval` in CSP directives
+- Never use `unsafe-inline` for scripts; inline scripts/styles are allowed only via an approved per-response nonce or hash
 - Use nonce-based CSP for inline scripts when absolutely needed
+
+### Third-Party / CDN Resources
+
+**MUST:**
+- Prefer self-hosting scripts, styles and fonts
+- If loading from a CDN, pin an exact version (no `latest` or floating ranges) and add Subresource Integrity:
+  `<script src="https://cdn.example.com/lib@1.2.3/lib.min.js" integrity="sha384-…" crossorigin="anonymous"></script>`
+- Restrict allowed origins with CSP `script-src` / `style-src` (no wildcards)
 
 ### For Static HTML Sites (homepage)
 
@@ -63,8 +72,8 @@ Ensure all user-supplied and external data is properly validated before processi
 
 ## Hack23 ISMS Policy References
 
-- [Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Secure_Development_Policy.md)
-- [Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Information_Security_Policy.md)
+- [Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md)
+- [Information Security Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Information_Security_Policy.md)
 
 ## Compliance Mapping
 

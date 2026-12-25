@@ -233,6 +233,37 @@ body {
 }
 ```
 
+### Security
+
+**MUST (strict-CSP compatible markup):**
+- Serve pages with a strict Content-Security-Policy (no `'unsafe-inline'` / `'unsafe-eval'`); markup must work without relaxing it
+- MUST NOT use inline `<script>` blocks, `style="..."` attributes, inline `<style>` blocks or `on*` event-handler attributes (`onclick`, `onload`, `onerror`, ...); use external files and `addEventListener`
+- MUST NOT use `javascript:` URLs
+- Third-party resources (CDN scripts/styles/fonts) MUST be pinned to an exact version and carry Subresource Integrity (`integrity="sha384-..."` + `crossorigin="anonymous"`), or be self-hosted
+- Links opening a new tab (`target="_blank"`) MUST use `rel="noopener noreferrer"`
+- Forms MUST submit over HTTPS only; never embed secrets, tokens or internal URLs in HTML, comments or data attributes
+
+**Example:**
+```html
+<!-- External, version-pinned resource with SRI (hash generated from the exact file) -->
+<script src="https://cdn.example.com/lib/1.2.3/lib.min.js"
+        integrity="sha384-REPLACE_WITH_HASH_OF_THE_PINNED_FILE"
+        crossorigin="anonymous" defer></script>
+<script src="/js/main.js" defer></script>
+
+<a href="https://github.com/Hack23" target="_blank" rel="noopener noreferrer">GitHub</a>
+<button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false">Menu</button>
+```
+
+```javascript
+// /js/main.js - behaviour attached here, not via onclick="..."
+const navToggle = document.getElementById('nav-toggle');
+navToggle.addEventListener('click', () => {
+  const expanded = navToggle.getAttribute('aria-expanded') === 'true';
+  navToggle.setAttribute('aria-expanded', String(!expanded));
+});
+```
+
 ## Examples
 
 ### Example 1: Semantic HTML Page Structure
@@ -569,7 +600,7 @@ a:focus {
 
 ## Related ISMS Policies
 
-- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Secure_Development_Policy.md)** - Security in frontend code
+- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md)** - Security in frontend code
 
 ## Related Documentation
 

@@ -8,20 +8,20 @@ license: Apache-2.0
 
 ## 🎯 Purpose
 
-This skill ensures all open source activities demonstrate **security excellence through transparency** as defined in the [Hack23 Open Source Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Open_Source_Policy.md). It applies to all Hack23-owned repositories, external contributions, and third-party open source usage.
+This skill ensures all open source activities demonstrate **security excellence through transparency** as defined in the [Hack23 Open Source Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Open_Source_Policy.md). It applies to all Hack23-owned repositories, external contributions, and third-party open source usage.
 
 **Core principle:** Open source transparency creates competitive advantage through systematic security excellence and publicly verifiable governance.
 
 ## 📋 Rules
 
-### 🎖️ Security Posture Evidence (Required Badges)
+### 🎖 Security Posture Evidence (Required Badges)
 
 **MUST display these security badges in README.md:**
 
 #### **🏆 Security Assessment Badges**
 - **OpenSSF Scorecard:** Supply chain security assessment ≥7.0 score
 - **CII Best Practices:** At least "Passing" level
-- **SLSA Level 3:** Build provenance and integrity attestation
+- **SLSA Level 3:** Build provenance and integrity attestation (display only when signed provenance is generated and verifiable — see Dependency Management)
 - **Quality Gate:** SonarCloud or equivalent showing "Passed" status
 
 #### **📊 License Compliance Badges**
@@ -69,10 +69,15 @@ This skill ensures all open source activities demonstrate **security excellence 
 - Generate SBOM (Software Bill of Materials) in CycloneDX or SPDX format
 - Enable Dependabot or Renovate for automated updates
 - Merge security updates within 7 days (Critical) or 30 days (High)
-- Use package lock files (package-lock.json, Pipfile.lock, go.sum)
+- Use package lock files (package-lock.json, Pipfile.lock, go.sum) and commit them
+- Install with `npm ci --ignore-scripts` in CI (allow lifecycle scripts only for reviewed packages)
+- Pin GitHub Actions to a full commit SHA (with the version in a comment)
+- Verify package signatures/provenance (`npm audit signatures`, Sigstore) and publish build provenance (`npm publish --provenance`, SLSA generator / `actions/attest-build-provenance`) to back the SLSA Level 3 claim
 - Scan dependencies with FOSSA or equivalent
 
 **MUST NOT:**
+- Use floating versions (`^`, `~`, `*`, `latest`) for direct dependencies or tags/branches for Actions
+- Claim a SLSA level that the build pipeline does not verifiably produce
 - Add dependencies without license verification
 - Use dependencies with known critical vulnerabilities
 - Ignore Dependabot alerts
@@ -86,7 +91,7 @@ This skill ensures all open source activities demonstrate **security excellence 
 - **LICENSE** - Apache-2.0 with copyright notice
 - **README.md** - Security badges, features, usage, contributing
 
-### 🛡️ Security Scanning (CI/CD)
+### 🛡 Security Scanning (CI/CD)
 
 **MUST configure:**
 - **CodeQL** - SAST on every PR
@@ -100,13 +105,13 @@ This skill ensures all open source activities demonstrate **security excellence 
 - Disable security features
 - Commit secrets (immediate rotation required)
 
-For complete examples and detailed requirements, see [Hack23 Open Source Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Open_Source_Policy.md).
+For complete examples and detailed requirements, see [Hack23 Open Source Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Open_Source_Policy.md).
 
 ## 🔗 Related ISMS Policies
 
-- **[Open Source Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Open_Source_Policy.md)** - Primary governance policy
-- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/main/Secure_Development_Policy.md)** - Architecture documentation
-- **[STYLE_GUIDE.md](https://github.com/Hack23/ISMS-PUBLIC/blob/main/STYLE_GUIDE.md)** - Documentation standards and icons
+- **[Open Source Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Open_Source_Policy.md)** - Primary governance policy
+- **[Secure Development Policy](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/Secure_Development_Policy.md)** - Architecture documentation
+- **[STYLE_GUIDE.md](https://github.com/Hack23/ISMS-PUBLIC/blob/213a7a104213eaee956eb8284903ef13ba4addbc/STYLE_GUIDE.md)** - Documentation standards and icons
 
 ## 🎯 Compliance Mapping
 

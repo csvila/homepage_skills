@@ -170,10 +170,36 @@ describe('Authentication Security', () => {
       .expect(401);
   });
 
-  it('should protect against XSS in user input', () => {
-    const xssPayload = '<script>alert("XSS")</script>';
-    const sanitized = sanitizeInput(xssPayload);
-    expect(sanitized).not.toContain('<script>');
+  // Do NOT test XSS with a blocklist such as not.toContain('<script>'):
+  // most vectors use no <script> tag at all. Test several vectors and assert
+  // on the parsed DOM (no executable elements/attributes survive) and on the
+  // output encoding of text rendered into HTML.
+  const xssVectors = [
+    '<script>alert(1)</script>',
+    '<img src=x onerror=alert(1)>',
+    '<svg onload=alert(1)>',
+    '<svg><a href="javascript:alert(1)"><text>x</text></a></svg>',
+    '<a href="JaVaScRiPt:alert(1)">x</a>',
+    '<iframe srcdoc="<script>alert(1)</script>"></iframe>',
+    '"><img src=x onerror=alert(1)>',
+  ];
+
+  it.each(xssVectors)('should neutralize XSS vector %s', (payload) => {
+    const container = document.createElement('div');
+    container.innerHTML = sanitizeInput(payload);
+
+    expect(container.querySelector('script, iframe, object, embed')).toBeNull();
+    for (const el of container.querySelectorAll('*')) {
+      for (const attr of el.attributes) {
+        expect(attr.name.toLowerCase()).not.toMatch(/^on/);
+        expect(attr.value.replace(/\s/g, '').toLowerCase()).not.toMatch(/^(javascript|vbscript|data:text\/html)/);
+      }
+    }
+  });
+
+  it('should HTML-encode user text rendered into a page', () => {
+    expect(escapeHtml('<b>"x" & \'y\'</b>'))
+      .toBe('&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;');
   });
 });
 ```
@@ -298,18 +324,28 @@ name: Test Suite
 
 on: [push, pull_request]
 
+# Least-privilege GITHUB_TOKEN: tests only need to read the repository.
+permissions:
+  contents: read
+
+# Actions pinned by full commit SHA (tags are mutable); Dependabot
+# (package-ecosystem: github-actions) keeps the pins updated.
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@<full-40-char-commit-sha> # v4.x.x
+        with:
+          persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@<full-40-char-commit-sha> # v4.x.x
         with:
           node-version: '20'
       
       - name: Install dependencies
-        run: npm ci
+        # Lifecycle scripts disabled; run any required ones explicitly
+        # (e.g. `npx playwright install --with-deps` for E2E).
+        run: npm ci --ignore-scripts
       
       - name: Run linter
         run: npm run lint
@@ -330,7 +366,7 @@ jobs:
         run: npm run lighthouse:ci
       
       - name: Upload coverage
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@<full-40-char-commit-sha> # v4.x.x
 ```
 
 ### Test Documentation

@@ -27,11 +27,11 @@ info:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
 
+# Public spec lists production only; staging/internal hosts belong in a
+# separate, access-controlled spec (never in published documentation)
 servers:
   - url: https://api.hack23.com/v1
     description: Production
-  - url: https://staging-api.hack23.com/v1
-    description: Staging
 
 paths:
   /users:
@@ -39,13 +39,16 @@ paths:
       summary: List users
       operationId: listUsers
       tags: [Users]
+      description: Returns personal data (email). Requires the users:read scope (admin only).
       security:
-        - bearerAuth: []
+        - oauth2: [users:read]
       parameters:
         - name: limit
           in: query
           schema:
             type: integer
+            minimum: 1
+            maximum: 100
             default: 20
       responses:
         '200':
@@ -58,26 +61,109 @@ paths:
                   $ref: '#/components/schemas/User'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      summary: Create user
+      operationId: createUser
+      tags: [Users]
+      security:
+        - oauth2: [users:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Request body failed schema validation
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
 components:
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token
+    Forbidden:
+      description: Token lacks the required scope
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+
   schemas:
     User:
       type: object
+      additionalProperties: false
       required: [id, email]
       properties:
         id:
           type: string
           format: uuid
+          readOnly: true
         email:
           type: string
           format: email
+          maxLength: 254
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+
+    # Separate input schema: only client-settable fields (prevents mass
+    # assignment of id, createdAt, roles, etc.)
+    UserCreate:
+      type: object
+      additionalProperties: false
+      required: [email, name]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
   
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    oauth2:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.hack23.com/oauth2/token
+          scopes:
+            users:read: Read user accounts (contains personal data)
+            users:write: Create user accounts
 ```
+
+**Security rules for documented endpoints:**
+- MUST declare an authorization scope per operation (least privilege), not only authentication
+- MUST document `401`, `403` and `429` responses for every protected endpoint
+- MUST bound pagination parameters (`minimum: 1`, `maximum: 100`)
+- Endpoints returning personal data (PII) MUST require a dedicated scope, return only the fields needed, and be flagged in the description
+- Schemas MUST be strict: `additionalProperties: false`, `maxLength`/`maximum` bounds, and `readOnly` on server-generated fields
+- Write operations MUST use a separate input schema (e.g. `UserCreate`) containing only client-settable fields (prevents mass assignment)
+- The published spec MUST list only public production servers; never staging, internal or pre-production hosts
 
 ### API Reference Structure
 
@@ -112,8 +198,8 @@ components:
    - Troubleshooting
 
 5. SDKs & Libraries
-   - Official SDK links
-   - Community libraries
+   - Official SDK links only (signed releases, pinned versions, provenance/checksums)
+   - No third-party/community libraries unless security-reviewed and labelled "unofficial"
    - Code samples
 
 6. Changelog

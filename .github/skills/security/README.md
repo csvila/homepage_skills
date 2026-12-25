@@ -18,7 +18,7 @@ Complete collection of security skills for GitHub Copilot, based on Hack23 AB's 
    - Certificate management
    - Cryptographic protocols
 
-3. **🏷️ data-classification** (18KB)
+3. **🏷 data-classification** (18KB)
    - CIA Triad (Confidentiality, Integrity, Availability)
    - Data sensitivity levels
    - Classification labeling
@@ -26,7 +26,7 @@ Complete collection of security skills for GitHub Copilot, based on Hack23 AB's 
 
 ### Development & Operations
 
-4. **🛠️ secure-development** (15KB)
+4. **🛠 secure-development** (15KB)
    - Secure SDLC practices
    - SAST/SCA/DAST integration
    - Code review requirements
@@ -118,7 +118,7 @@ Complete collection of security skills for GitHub Copilot, based on Hack23 AB's 
     - Secret rotation schedules
     - Detection and prevention tools
 
-17. **🛡️ vulnerability-management** (3.0KB)
+17. **🛡 vulnerability-management** (3.0KB)
     - Vulnerability lifecycle with SLAs
     - CVSS severity classification
     - Remediation strategies
